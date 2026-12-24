@@ -1,0 +1,39 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Set up fresh checkout",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 setup",
+      "icon": "configure"
+    },
+    {
+      "name": "Start Rust API",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 api",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Start web preview",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 dev",
+      "icon": "play",
+      "previewUrl": "http://127.0.0.1:5173/",
+      "autoOpenPreview": true,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Check web",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 check",
+      "icon": "build"
+    },
+    {
+      "name": "Check Rust",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 rust-check",
+      "icon": "lint"
+    },
+    {
+      "name": "Test playback in Chrome",
+      "command": "powershell.exe -NoProfile -File ./web.ps1 test",
+      "icon": "test"
+    }
+  ]
+}

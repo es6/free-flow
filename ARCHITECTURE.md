@@ -108,6 +108,23 @@ The [server](https://github.com/jellyfin/jellyfin), [Web](https://github.com/jel
 
 Use provider-specific allowlists, validate destinations again after redirects, prevent access to local infrastructure from media inputs and restrict subprocess protocols and privileges. Isolate provider secrets and sanitize process errors. Review [OWASP's server-side request guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html). Keep access private, use framework authentication with secure cookies, [antiforgery protections](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) and trusted origins. Verify the desktop's patch status before inviting anyone.
 
+### Playback reliability targets
+
+These are design targets for supported playback, pending measurement. Report sample size, route, device, bitrate and network conditions. Include failures in the results.
+
+| Metric | Target |
+|---|---|
+| Successful starts | At least 99.5% of attempts reach a presented frame and advancing playback |
+| Warm start with a valid plan | Median under 1 second and 95th percentile under 2 seconds |
+| Cold start including lookup | 95th percentile under 5 seconds |
+| Uninterrupted viewing | Zero unplanned mid-stream interruptions per session. Report the percentage of sessions with zero interruptions, targeting 100% |
+| Time lost to buffering | Below 0.2% of intended playback time, measured separately from interruption count |
+| Recovery with a healthy compatible backup | At least 99% resume on the same timeline without a manual restart |
+| Monthly service uptime | At least 99.9% |
+| Permanent video storage | 0 GB |
+
+Measure startup from Play until the first presented frame with confirmed playback advancement. After startup, count involuntary stalls, playback errors that stop the video and forced restarts. Exclude intentional pauses, seeks and normal completion. A visible interruption still counts even when recovery succeeds. A source switch that keeps playback advancing counts as uninterrupted. Test with a connection cut after playback has started, an available same-edition backup and a separate run with no backup. Record the longest stall and verify playhead and caption continuity.
+
 ### Evidence from the local check
 
 Run `node experiments/playback-check.mjs` from the project root with the existing ShareX FFmpeg, or pass a compatible executable's path. This creates an eight-second synthetic clip with H.264 video and AAC audio, serves it over loopback and cleans up. Each decode requires output from both streams. No internet or provider accounts are needed.
