@@ -1,10 +1,10 @@
 import { useEffect, useReducer, useRef, type Dispatch } from 'react'
 import { getPlaybackPlan } from './playbackPlan'
-import { initialPlayback, playbackReducer, type SourceReport } from './playbackState'
+import type { SourceReport } from './playbackState'
+import { initialSession, sessionReducer, type FrameReport } from './startup'
 
-// Viewer actions start and cancel the lookup. The hook owns the one in flight.
 export function usePlayback() {
-  const [playback, dispatch] = useReducer(playbackReducer, initialPlayback)
+  const [{ playback, startup }, dispatch] = useReducer(sessionReducer, initialSession)
   const request = useRef<AbortController | null>(null)
   const lastAttempt = useRef(0)
 
@@ -13,12 +13,19 @@ export function usePlayback() {
   }, [])
 
   async function play(startSeconds: number) {
+    const startedAtMs = document.hidden ? null : performance.now()
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    // Two calls before React renders again must still have different IDs.
     const attempt = ++lastAttempt.current
-    dispatch({ type: 'load', attempt, startSeconds })
+    dispatch({ type: 'load', attempt, startSeconds, startedAtMs })
+    if (startedAtMs !== null) {
+      const invalidateTiming = () => dispatch({ type: 'unavailable', attempt })
+      document.addEventListener('visibilitychange', invalidateTiming, {
+        once: true,
+        signal: controller.signal,
+      })
+    }
     try {
       const plan = await getPlaybackPlan('umbra', controller.signal)
       if (!controller.signal.aborted) {
@@ -42,8 +49,7 @@ export function usePlayback() {
     dispatch({ type: 'back' })
   }
 
-  // Narrowed so the player can report on its video but cannot start or settle a lookup.
-  const report: Dispatch<SourceReport> = dispatch
+  const report: Dispatch<SourceReport | FrameReport> = dispatch
 
-  return { playback, play, retry, back, report }
+  return { playback, startup, play, retry, back, report }
 }

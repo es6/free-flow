@@ -1,19 +1,24 @@
-import { useState, type Dispatch } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
+import type { FrameReport } from './startup'
+import { observeStartup } from './observeStartup'
 import type { PlaybackPlan } from './playbackPlan'
 import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
 import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
-type Props = {
-  state: ActivePlayback
+interface SharedPlayerProps {
   captions: boolean
-  report: Dispatch<SourceReport>
-  onRetry: () => void
+  report: Dispatch<SourceReport | FrameReport>
   onProgress: (seconds: number) => void
 }
 
-export function Player({ state, onRetry, ...videoProps }: Props) {
+interface PlayerProps extends SharedPlayerProps {
+  state: ActivePlayback
+  onRetry: () => void
+}
+
+export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
   switch (state.phase) {
     case 'resolving':
       return (
@@ -25,7 +30,6 @@ export function Player({ state, onRetry, ...videoProps }: Props) {
       return <PlaybackError message="Could not load playback options." onRetry={onRetry} />
     case 'source-error':
       return <PlaybackError message="Neither source could play." onRetry={onRetry} />
-    // One element for both phases, so selecting a source does not remount the video.
     case 'starting':
     case 'selected':
       return <Video {...videoProps} {...state} />
@@ -49,19 +53,28 @@ function PlaybackError({ message, onRetry }: { message: string; onRetry: () => v
   )
 }
 
-type VideoProps = Pick<Props, 'captions' | 'report' | 'onProgress'> & {
+interface VideoProps extends SharedPlayerProps {
   attempt: number
   startSeconds: number
   plan: PlaybackPlan
 }
 
+type StopObserving = () => void
+
 function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
   const [captionError, setCaptionError] = useState(false)
+  const stopObserving = useRef<StopObserving | null>(null)
+
+  useLayoutEffect(() => {
+    return () => stopObserving.current?.()
+  }, [])
 
   function selectSource(video: HTMLVideoElement, backup: string) {
     video.currentTime = startSeconds
     const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
     report({ type: 'source-selected', attempt, source })
+    stopObserving.current?.()
+    stopObserving.current = observeStartup(video, attempt, report)
   }
 
   function recordProgress(video: HTMLVideoElement) {
@@ -80,7 +93,10 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         playsInline
         muted
         onErrorCapture={(event) => {
-          // Track errors do not bubble. Losing the caption file still leaves playable video.
+          if (event.target === event.currentTarget) {
+            stopObserving.current?.()
+            report({ type: 'video-error', attempt })
+          }
           if (event.target instanceof HTMLTrackElement) {
             setCaptionError(true)
           }

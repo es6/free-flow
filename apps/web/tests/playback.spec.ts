@@ -65,12 +65,17 @@ test('a bogus 200 response falls back to playable video with timed English capti
     /\/backup\.mp4$/,
   )
 
+  const details = page.getByRole('button', { name: 'Playback details' })
+  const dialog = page.getByRole('dialog')
+  await details.click()
+  await expect(dialog).toContainText('Backup selected')
+  await expect(dialog).toContainText(/\d+ ms to first playing frame/)
+  await page.keyboard.press('Escape')
+
   // Pause before seeking so the timing assertions don't depend on CI speed.
   await player.evaluate((video: HTMLVideoElement) => video.pause())
   await expectCue(page, 12, 'Totality.')
   await expectCue(page, 8, 'Sunlight narrows to a crescent.')
-  await page.getByRole('button', { name: 'Playback details' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Backup selected')
   await expect(player).toHaveJSProperty('paused', true)
 })
 
@@ -102,12 +107,14 @@ test('retry starts at the requested chapter after both sources fail', async ({ p
   await expect(page.getByRole('alert')).toContainText('Neither source could play')
   await details.click()
   await expect(dialog).toContainText('Both sources failed')
+  await expect(dialog).toContainText('No playable source')
   await page.keyboard.press('Escape')
   await page.unroute('**/fixture/backup.mp4')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expectPlaying(page, 12)
   await details.click()
   await expect(dialog).toContainText('Backup selected')
+  await expect(dialog).toContainText(/\d+ ms to first playing frame/)
 })
 
 test('an invalid playback plan can be retried against the real API', async ({ page }) => {
@@ -175,6 +182,7 @@ test('Back cancels the pending lookup and restores focus before the next chapter
   await expect(play).toBeFocused()
   await details.click()
   await expect(dialog).toContainText('Waiting for playback')
+  await expect(dialog).not.toContainText('Startup')
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Play Totality' }).click()
@@ -185,4 +193,82 @@ test('Back cancels the pending lookup and restores focus before the next chapter
   await page.keyboard.press('Escape')
   await player.evaluate((video: HTMLVideoElement) => video.pause())
   await expectCue(page, 12, 'Totality.')
+})
+
+async function withholdFrames(page: Page) {
+  await page.evaluate(() => {
+    HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1
+  })
+}
+
+test('startup includes the time spent waiting for the playback plan', async ({ page }) => {
+  const lookupMs = 500
+  await page.route('**/api/playback/umbra', async (route) => {
+    const releaseAt = await page.evaluate((delay) => performance.now() + delay, lookupMs)
+    await page.waitForFunction((time) => performance.now() >= time, releaseAt)
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  const timing = page.getByRole('dialog').getByText(/\d+ ms to first playing frame/)
+  await expect(timing).toBeVisible()
+  expect(Number.parseInt(await timing.innerText(), 10)).toBeGreaterThanOrEqual(lookupMs)
+})
+
+test('selection without frame callbacks leaves startup pending', async ({ page }) => {
+  await withholdFrames(page)
+  await page.getByRole('button', { name: 'Play Totality' }).click()
+  await expectPlaying(page, 12)
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Backup selected')
+  await expect(dialog).toContainText('Waiting for playback to advance')
+})
+
+test('playback continues without the frame API', async ({ page }) => {
+  await page.evaluate(() => {
+    Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback')
+  })
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expectPlaying(page)
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Measurement unavailable')
+})
+
+test('a tab visibility change invalidates timing without cancelling playback', async ({ page }) => {
+  await withholdFrames(page)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expectPlaying(page)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Measurement unavailable')
+  await expectPlaying(page, 0.5)
+})
+
+test('resuming on the final frame cannot attribute a later replay to startup', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('free-flow:umbra:v1:seconds', '23.99'))
+  await page.reload()
+  await page.getByRole('button', { name: /^Resume/ }).click()
+  const video = page.locator('video')
+  await expect(video).toHaveJSProperty('ended', true)
+  const details = page.getByRole('button', { name: 'Playback details' })
+  const dialog = page.getByRole('dialog')
+  await details.click()
+  await expect(dialog).toContainText('Measurement unavailable')
+  await page.keyboard.press('Escape')
+
+  await video.evaluate((element: HTMLVideoElement) => element.play())
+  await expectPlaying(page)
+  await details.click()
+  await expect(dialog).toContainText('Measurement unavailable')
+})
+
+test('a video error before confirmation ends startup on the selected source', async ({ page }) => {
+  await withholdFrames(page)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expectPlaying(page)
+  await page.locator('video').dispatchEvent('error')
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Video failed before startup')
 })
