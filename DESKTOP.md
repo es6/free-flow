@@ -11,7 +11,7 @@
 | AMD Ryzen 7 9850X3D, 8 cores, about 61.4 GiB usable RAM | Plenty of room for a pilot without a second PC |
 | GeForce RTX 4090, 24,564 MiB reported, driver 617.42 | NVDEC, CUDA resizing and NVENC worked in the local tests below. Use NVIDIA acceleration here |
 | E: is a healthy GIGABYTE 1 TB NTFS SSD, 998,999,744,512 bytes free at inspection | About 999 decimal GB or 930 GiB free. The one-terabyte D: drive has much less free space. I did not write to either |
-| Wired adapter linked at 2.5 Gbps | Good LAN starting point. Internet upload and the remote route remain unmeasured |
+| Wired adapter linked at 2.5 Gbps | The owner reported a Speedtest.net result of about 1,100 Mbps down and 115 Mbps up. Sustained remote playback capacity remains untested |
 | Windows 10 Pro 22H2, build 19045.7846, AC idle sleep timeout set to never | The machine can serve while idle. Shutoffs, restarts, forced sleep, ISP outages and game load still count |
 | Tailscale backend running, Docker Desktop components installed | Check access grants and delivery path before inviting anyone. No need for Docker to run Jellyfin itself |
 
@@ -96,7 +96,9 @@ For remote libraries disable video image extraction and unneeded trickplay, chap
 
 ## Network and uptime decision
 
-In a central proxy design three 40 Mbps originals need about 120 Mbps inbound and 120 Mbps outbound. With a conservative 70% upload budget that is **about 172 Mbps sustained upload**. If the RTX 4090 converts all three to 8 Mbps each, the same budget calls for about **35 Mbps upload** plus space for audio, overhead and peaks. Source download still matters. When the client receives a permitted direct link and no proxy is involved, movie bytes bypass your home connection. Confirm the actual route by measuring adapter traffic during a remote session. Device compatibility, provider rules and each viewer's download speed then become the limiting factors.
+Use 70% of the reported 115 Mbps upload as an initial planning budget. That leaves 80.5 Mbps for all remote streams passing through the home server, or about 4 Mbps each with 20 simultaneous viewers. Count video, audio and delivery overhead. Variable bitrate peaks and simultaneous starts can exceed averages. At 10 Mbps per stream, budget for up to eight remote relays. At 25 Mbps, budget for three. These are arithmetic estimates, not measured limits.
+
+Prefer authorized direct delivery when the provider and playback device support it. Confirm the actual route by measuring the desktop's network traffic during a remote session. For 20 viewers at 25 Mbps each, at least 17 would need to receive video elsewhere to stay within this budget. Buffering can smooth brief dips. A second server on this home connection cannot increase sustained upload capacity.
 
 For a real acceptance test use a remote viewer on another internet connection, then two or three at once while gaming. Record the selected bitrate, GPU utilization and game performance, first frame, buffering over a sustained session, subtitle delay after seeking, and free disk before and after. A local speed test cannot establish the complete remote route. Without outside endpoints and viewers these remain open tests.
 
