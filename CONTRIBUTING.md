@@ -1,6 +1,6 @@
 # Free Flow · Proposed engineering and review guide
 
-Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded structure and CI below are planned.
+Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded folder structure below is planned.
 
 ## Where changes belong
 
@@ -57,6 +57,18 @@ Run `.\web.ps1 check` from the root for Prettier, ESLint, strict TypeScript and 
 - Use TypeScript strict mode, ESLint and Prettier. Validate external payloads at runtime. Use Rust stable, rustfmt, Clippy and explicit errors at boundaries. Use Rust enums for mutually exclusive variants. Avoid panicking on recoverable failures. Explain any narrow lint suppression. Generate the TypeScript client from OpenAPI and never hand-edit generated files.
 - Apply cancellation, deadlines and concurrency limits at every external operation. Terminate orphaned process trees. Retry only safe operations within an overall deadline. Avoid duplicate playback sessions when the user double-clicks.
 - Keep credentials, local databases, caches, logs, captured traffic, real watch histories and signed links outside source control. Prefer small changes with a single user-facing behavior. Separate mechanical formatting and unrelated refactors.
+
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs three checks in parallel on pull requests, including drafts and stacked branches, and on pushes to `main`. A new commit cancels the previous run for that PR. Open the failed step in the Checks tab to see which command to reproduce.
+
+| Check | What it verifies | Local command from the root |
+|---|---|---|
+| Web build | Prettier, ESLint, strict TypeScript and the production bundle | `.\web.ps1 check` |
+| Rust API | Formatting, Clippy with warnings denied and locked Cargo tests | `.\web.ps1 rust-check` |
+| Chrome playback | TypeScript tests and real Chrome journeys against the local Rust API and generated MP4 | `.\web.ps1 test` |
+
+CI starts fresh servers and rejects focused, skipped or flaky tests. Local runs can reuse the servers on ports 3817 and 5173. If results differ, stop the preview servers and run the suite with `CI=true` in the environment. Check the Chrome version in the job log before investigating media differences.
 
 ### Frontend conventions
 
