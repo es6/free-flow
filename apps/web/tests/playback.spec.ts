@@ -77,10 +77,6 @@ test('a bogus 200 response falls back to playable video with timed English capti
   await expectCue(page, 12, 'Totality.')
   await expectCue(page, 8, 'Sunlight narrows to a crescent.')
   await expect(player).toHaveJSProperty('paused', true)
-  await player.evaluate((video: HTMLVideoElement) => video.play())
-  await expectPlaying(page, 8.2)
-  await details.click()
-  await expect(dialog.getByText('0 waits', { exact: true })).toBeVisible()
 })
 
 test('a chapter can be resumed after reload and completion clears the bookmark', async ({

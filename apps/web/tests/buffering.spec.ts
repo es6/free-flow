@@ -79,6 +79,7 @@ test('a midstream wait resumes on the same source with synchronized English capt
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   const video = page.locator('video')
   const stopped = await playUntilBuffering(video)
+  const originalVideo = await video.elementHandle()
   expect(stopped.source).toMatch(/\/backup\.mp4$/)
   expect(stopped.time).toBeLessThan(6.5)
 
@@ -98,6 +99,51 @@ test('a midstream wait resumes on the same source with synchronized English capt
   const [total, longest] = await durations.allTextContents()
   expect(total).toBe(longest)
   await expect(startup).toHaveText(firstFrame)
+  expect(await video.evaluate((current, original) => current === original, originalVideo)).toBe(
+    true,
+  )
   await expect(video).toHaveJSProperty('currentSrc', stopped.source)
   await expect.poll(() => currentEnglishCue(video)).toBe('Sunlight narrows to a crescent.')
+})
+
+test('a seek during playback does not count as buffering', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('0 waits', { exact: true })).toBeVisible()
+
+  const video = page.locator('video')
+  await video.evaluate((player: HTMLVideoElement) => {
+    player.currentTime = 16
+  })
+  await expect
+    .poll(() => video.evaluate((player: HTMLVideoElement) => player.currentTime))
+    .toBeGreaterThan(16.2)
+  await expect(dialog.getByText('0 waits', { exact: true })).toBeVisible()
+})
+
+test('pausing during buffering closes the wait before more bytes arrive', async ({ page }) => {
+  const release = await holdRemainder(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  const video = page.locator('video')
+  const stopped = await playUntilBuffering(video)
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('1 wait · active')).toBeVisible()
+
+  await video.evaluate((player: HTMLVideoElement) => player.pause())
+  await expect(dialog.getByText('1 wait', { exact: true })).toBeVisible()
+  const durations = dialog.getByText(/^\d+ ms$/)
+  await expect(durations).toHaveCount(2)
+  const beforeResume = await durations.allTextContents()
+
+  release()
+  await video.evaluate((player: HTMLVideoElement) => player.play())
+  await expect
+    .poll(() => video.evaluate((player: HTMLVideoElement) => player.currentTime))
+    .toBeGreaterThan(stopped.time + 0.5)
+  await expect(durations).toHaveText(beforeResume)
+  await expect(dialog.getByText('1 wait', { exact: true })).toBeVisible()
 })

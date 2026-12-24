@@ -46,7 +46,7 @@ Revisit Redux Toolkit if independent screens need to coordinate frequent client-
 
 Keep only the latest attempt in memory. Back marks a pending attempt abandoned and removes the startup row from the dialog. No timing data leaves the browser. These local observations cannot establish a service-wide success rate.
 
-**Buffering after startup.** Count waits only after a confirmed start. A network slowdown may leave plenty of frames buffered. Use the video element's `waiting` event to open a single interval and `playing` to close it. Count each interval once. A pause, seek, error or end closes an active interval at that boundary. Exclude time spent paused or seeking. Show total and longest completed waits separately from the current buffering state.
+**Buffering after startup.** Count waits only after a confirmed start. A network slowdown may leave plenty of frames buffered. Use the video element's `waiting` event to open a single interval and `playing` to close it. Count each interval once. A pause, seek, error or end closes an active interval at that boundary. Ignore further waits until `playing`, including any delay while resuming. Show total and longest completed waits separately from the current buffering state.
 
 **Next frontend steps.** Test a permanent midstream failure and add bounded recovery on the same timeline. Keep custom transport controls for a separate accessibility and design review.
 
