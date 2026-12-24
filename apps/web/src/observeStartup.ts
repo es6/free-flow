@@ -63,16 +63,22 @@ export const observeStartup = (
     unavailable()
   }
 
-  const onSeeked = () => {
-    expectingInitialSeek = false
-    // Resuming on the final frame can set ended without firing an ended event.
+  // A final-frame resume can set ended after seeked without firing an ended event.
+  const invalidateStartupIfEnded = () => {
     if (video.ended) {
       unavailable()
     }
   }
 
+  const onSeeked = () => {
+    expectingInitialSeek = false
+    invalidateStartupIfEnded()
+  }
+
   video.addEventListener('seeking', onSeeking, { signal })
   video.addEventListener('seeked', onSeeked, { signal })
+  video.addEventListener('playing', invalidateStartupIfEnded, { signal })
+  video.addEventListener('timeupdate', invalidateStartupIfEnded, { signal })
   video.addEventListener('pause', unavailable, { signal })
   video.addEventListener('ended', unavailable, { signal })
   requestNextFrame()

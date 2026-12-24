@@ -15,6 +15,7 @@ const observeTestVideo = (seeking = false) => {
   let callback: VideoFrameRequestCallback
   let cancelled = false
   const video = Object.assign(new EventTarget(), {
+    ended: false,
     paused: false,
     seeking,
     requestVideoFrameCallback(next: VideoFrameRequestCallback) {
@@ -79,6 +80,18 @@ test('a completed chapter seek cannot hide the next manual seek', () => {
   video.seeking = true
   video.dispatchEvent(new Event('seeking'))
   expect(reports).toEqual([{ type: 'unavailable', attempt: 1 }])
+})
+
+test('autoplay can reveal the final frame after seeked without an ended event', () => {
+  const { video, reports, cancelled } = observeTestVideo(true)
+  video.seeking = false
+  video.dispatchEvent(new Event('seeked'))
+  expect(reports).toEqual([])
+
+  video.ended = true
+  video.dispatchEvent(new Event('playing'))
+  expect(reports).toEqual([{ type: 'unavailable', attempt: 1 }])
+  expect(cancelled()).toBe(true)
 })
 
 test('a pause between frames invalidates the timing even without a paused frame', () => {

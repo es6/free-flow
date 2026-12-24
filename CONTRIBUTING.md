@@ -1,6 +1,6 @@
 # Free Flow · Proposed engineering and review guide
 
-Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded structure and CI below are planned.
+Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded folder structure below is planned.
 
 ## Where changes belong
 
@@ -53,10 +53,23 @@ Run `.\web.ps1 check` from the root for Prettier, ESLint, strict TypeScript and 
 - Keep routes thin. Authorize resources on the server. Put selection and timing rules in deterministic functions. Pass time and normalized data explicitly. Keep SQL close to its feature and share the connection pool. Avoid generic repository layers and one trait for every type.
 - Keep dependencies pointed inward. The playback rules consume normalized candidates. Provider SDK objects, HTTP responses and FFmpeg arguments stay in adapters. A new source should require no changes to player controls. Avoid adding an interface for every type.
 - Treat player state as explicit transitions such as resolving, starting, playing, buffering, recovering, ended and failed. Give every load an attempt ID. Abort stale requests and ignore a late response from the previous selection. Prefer the browser media clock over frequent React state updates.
-- Use meaningful names with units like `positionMs` and `sizeBytes`. Persist UTC timestamps separately from elapsed media time. Define timing-offset signs once. A positive subtitle offset delays display. Use stable error codes and a short remediation message, never raw provider errors.
+- Name values for what they represent and include units where relevant, such as `positionMs` or `sizeBytes`. Name booleans as conditions and functions for the result they return or the effect they cause. Prefer `invalidateStartupIfEnded` over `checkForEnd` when the check changes state.
+- Persist UTC timestamps separately from elapsed media time. Define timing-offset signs once. A positive subtitle offset delays display. Use stable error codes and a short remediation message, never raw provider errors.
 - Use TypeScript strict mode, ESLint and Prettier. Validate external payloads at runtime. Use Rust stable, rustfmt, Clippy and explicit errors at boundaries. Use Rust enums for mutually exclusive variants. Avoid panicking on recoverable failures. Explain any narrow lint suppression. Generate the TypeScript client from OpenAPI and never hand-edit generated files.
 - Apply cancellation, deadlines and concurrency limits at every external operation. Terminate orphaned process trees. Retry only safe operations within an overall deadline. Avoid duplicate playback sessions when the user double-clicks.
 - Keep credentials, local databases, caches, logs, captured traffic, real watch histories and signed links outside source control. Prefer small changes with a single user-facing behavior. Separate mechanical formatting and unrelated refactors.
+
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs three checks in parallel on pull requests, including drafts and stacked branches, and on pushes to `main`. A new commit cancels the previous run for that PR. Open the failed step in the Checks tab to see which command to reproduce.
+
+| Check | What it verifies | Local command from the root |
+|---|---|---|
+| Web build | Prettier, ESLint, strict TypeScript and the production bundle | `.\web.ps1 check` |
+| Rust API | Formatting, Clippy with warnings denied and locked Cargo tests | `.\web.ps1 rust-check` |
+| Chrome playback | TypeScript tests and real Chrome journeys against the local Rust API and generated MP4 | `.\web.ps1 test` |
+
+CI starts fresh servers and rejects focused, skipped or flaky tests. Local runs can reuse the servers on ports 3817 and 5173. If results differ, stop the preview servers and run the suite with `CI=true` in the environment. Check the Chrome version in the job log before investigating media differences.
 
 ### Frontend conventions
 
