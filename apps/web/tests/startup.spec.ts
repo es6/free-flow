@@ -72,6 +72,15 @@ test('a manual seek cannot count as playback advancement', () => {
   expect(reports).toEqual([{ type: 'unavailable', attempt: 1 }])
 })
 
+test('a completed chapter seek cannot hide the next manual seek', () => {
+  const { video, reports } = observeTestVideo(true)
+  video.seeking = false
+  video.dispatchEvent(new Event('seeked'))
+  video.seeking = true
+  video.dispatchEvent(new Event('seeking'))
+  expect(reports).toEqual([{ type: 'unavailable', attempt: 1 }])
+})
+
 test('a pause between frames invalidates the timing even without a paused frame', () => {
   const { video, frame, reports } = observeTestVideo()
   frame(12, 300)

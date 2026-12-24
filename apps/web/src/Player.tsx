@@ -8,12 +8,15 @@ import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
-interface PlayerProps {
-  state: ActivePlayback
+interface SharedPlayerProps {
   captions: boolean
   report: Dispatch<MediaReport>
-  onRetry: () => void
   onProgress: (seconds: number) => void
+}
+
+interface PlayerProps extends SharedPlayerProps {
+  state: ActivePlayback
+  onRetry: () => void
 }
 
 export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
@@ -28,7 +31,6 @@ export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
       return <PlaybackError message="Could not load playback options." onRetry={onRetry} />
     case 'source-error':
       return <PlaybackError message="Neither source could play." onRetry={onRetry} />
-    // One element for both phases, so selecting a source does not remount the video.
     case 'starting':
     case 'selected':
       return <Video {...videoProps} {...state} />
@@ -52,16 +54,18 @@ function PlaybackError({ message, onRetry }: { message: string; onRetry: () => v
   )
 }
 
-interface VideoProps extends Pick<PlayerProps, 'captions' | 'report' | 'onProgress'> {
+interface VideoProps extends SharedPlayerProps {
   attempt: number
   startSeconds: number
   plan: PlaybackPlan
 }
 
+type StopObserving = () => void
+
 function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
   const [captionError, setCaptionError] = useState(false)
+  const stopObserving = useRef<StopObserving | null>(null)
 
-  const stopObserving = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => {
     return () => stopObserving.current?.()
   }, [])
@@ -99,7 +103,6 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
             buffer('interrupt', event.timeStamp)
             report({ type: 'video-error', attempt })
           }
-          // Track errors do not bubble. Losing the caption file still leaves playable video.
           if (event.target instanceof HTMLTrackElement) {
             setCaptionError(true)
           }
