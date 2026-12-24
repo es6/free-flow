@@ -1,19 +1,21 @@
-import { useState, type Dispatch } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
+import type { FrameReport } from './startup'
+import { observeStartup } from './observeStartup'
 import type { PlaybackPlan } from './playbackPlan'
 import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
 import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
-type Props = {
+interface PlayerProps {
   state: ActivePlayback
   captions: boolean
-  report: Dispatch<SourceReport>
+  report: Dispatch<SourceReport | FrameReport>
   onRetry: () => void
   onProgress: (seconds: number) => void
 }
 
-export function Player({ state, onRetry, ...videoProps }: Props) {
+export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
   switch (state.phase) {
     case 'resolving':
       return (
@@ -49,7 +51,7 @@ function PlaybackError({ message, onRetry }: { message: string; onRetry: () => v
   )
 }
 
-type VideoProps = Pick<Props, 'captions' | 'report' | 'onProgress'> & {
+interface VideoProps extends Pick<PlayerProps, 'captions' | 'report' | 'onProgress'> {
   attempt: number
   startSeconds: number
   plan: PlaybackPlan
@@ -58,10 +60,17 @@ type VideoProps = Pick<Props, 'captions' | 'report' | 'onProgress'> & {
 function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
   const [captionError, setCaptionError] = useState(false)
 
+  const stopObserving = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => {
+    return () => stopObserving.current?.()
+  }, [])
+
   function selectSource(video: HTMLVideoElement, backup: string) {
     video.currentTime = startSeconds
     const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
     report({ type: 'source-selected', attempt, source })
+    stopObserving.current?.()
+    stopObserving.current = observeStartup(video, attempt, report)
   }
 
   function recordProgress(video: HTMLVideoElement) {
@@ -80,6 +89,10 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         playsInline
         muted
         onErrorCapture={(event) => {
+          if (event.target === event.currentTarget) {
+            stopObserving.current?.()
+            report({ type: 'video-error', attempt })
+          }
           // Track errors do not bubble. Losing the caption file still leaves playable video.
           if (event.target instanceof HTMLTrackElement) {
             setCaptionError(true)

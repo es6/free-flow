@@ -1,0 +1,83 @@
+import {
+  initialPlayback,
+  playbackReducer,
+  type PlaybackAction,
+  type PlaybackState,
+  type Source,
+} from './playbackState'
+
+export type Startup =
+  | { status: 'pending'; startedAtMs: number }
+  | { status: 'started'; source: Source; firstFrameMs: number }
+  | { status: 'plan-error' | 'source-error' | 'video-error' | 'abandoned' | 'unavailable' }
+
+export type FrameReport =
+  | { type: 'advanced'; attempt: number; presentedAtMs: number }
+  | { type: 'unavailable'; attempt: number }
+  | { type: 'video-error'; attempt: number }
+
+type Action =
+  | Exclude<PlaybackAction, { type: 'load' }>
+  | { type: 'load'; attempt: number; startSeconds: number; startedAtMs: number | null }
+  | FrameReport
+
+interface Session {
+  playback: PlaybackState
+  startup: Startup | null
+}
+
+export const initialSession: Session = { playback: initialPlayback, startup: null }
+
+function applyFrameReport(state: Session, report: FrameReport): Session {
+  const { playback, startup } = state
+  if (startup?.status !== 'pending' || playback.attempt !== report.attempt) {
+    return state
+  }
+  if (report.type !== 'advanced') {
+    return { playback, startup: { status: report.type } }
+  }
+  if (playback.phase !== 'selected') {
+    return state
+  }
+  const firstFrameMs = report.presentedAtMs - startup.startedAtMs
+  if (!Number.isFinite(firstFrameMs) || firstFrameMs < 0) {
+    return { playback, startup: { status: 'unavailable' } }
+  }
+  return { playback, startup: { status: 'started', source: playback.source, firstFrameMs } }
+}
+
+// Only accepted playback transitions can start or end a measurement.
+export function sessionReducer(state: Session, action: Action): Session {
+  if (
+    action.type === 'advanced' ||
+    action.type === 'unavailable' ||
+    action.type === 'video-error'
+  ) {
+    return applyFrameReport(state, action)
+  }
+
+  const playback = playbackReducer(state.playback, action)
+  if (playback === state.playback) {
+    return state
+  }
+  if (action.type === 'load') {
+    const { startedAtMs } = action
+    const startup: Startup =
+      startedAtMs === null || !Number.isFinite(startedAtMs)
+        ? { status: 'unavailable' }
+        : { status: 'pending', startedAtMs }
+    return { playback, startup }
+  }
+
+  const { startup } = state
+  if (startup?.status !== 'pending') {
+    return { playback, startup }
+  }
+  if (playback.phase === 'idle') {
+    return { playback, startup: { status: 'abandoned' } }
+  }
+  if (playback.phase === 'plan-error' || playback.phase === 'source-error') {
+    return { playback, startup: { status: playback.phase } }
+  }
+  return { playback, startup }
+}

@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Activity, X } from 'lucide-react'
+import type { Startup } from './startup'
 import type { PlaybackState, Source } from './playbackState'
 import { Button, IconButton } from './ui/Button'
 import { Heading } from './ui/Heading'
@@ -17,7 +18,28 @@ const labels: Record<Delivery, string> = {
   'source-error': 'Both sources failed',
 }
 
-export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
+interface PlaybackDetailsProps {
+  playback: PlaybackState
+  startup: Startup | null
+}
+
+const startupLabels: Record<Exclude<Startup['status'], 'started'>, string> = {
+  pending: 'Waiting for playback to advance…',
+  'plan-error': 'Plan failed',
+  'source-error': 'No playable source',
+  'video-error': 'Video failed before startup',
+  abandoned: 'Abandoned',
+  unavailable: 'Measurement unavailable',
+}
+
+function startupLabel(startup: Startup) {
+  if (startup.status === 'started') {
+    return Math.round(startup.firstFrameMs) + ' ms to first playing frame'
+  }
+  return startupLabels[startup.status]
+}
+
+export function PlaybackDetails({ playback, startup }: PlaybackDetailsProps) {
   const details = useRef<HTMLDialogElement>(null)
   const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (
@@ -45,6 +67,12 @@ export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
         <dl>
           <dt>Delivery</dt>
           <dd>{labels[delivery]}</dd>
+          {playback.phase !== 'idle' && startup && (
+            <>
+              <dt>Startup</dt>
+              <dd>{startupLabel(startup)}</dd>
+            </>
+          )}
           <dt>Format</dt>
           <dd>720p · H.264 · 24 fps</dd>
           <dt>Captions</dt>
