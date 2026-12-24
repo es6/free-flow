@@ -57,7 +57,8 @@ Run `.\web.ps1 check` from the root for Prettier, ESLint, strict TypeScript and 
 - Persist UTC timestamps separately from elapsed media time. Define timing-offset signs once. A positive subtitle offset delays display. Use stable error codes and a short remediation message, never raw provider errors.
 - Use TypeScript strict mode, ESLint and Prettier. Validate external payloads at runtime. Use Rust stable, rustfmt, Clippy and explicit errors at boundaries. Use Rust enums for mutually exclusive variants. Avoid panicking on recoverable failures. Explain any narrow lint suppression. Generate the TypeScript client from OpenAPI and never hand-edit generated files.
 - Apply cancellation, deadlines and concurrency limits at every external operation. Terminate orphaned process trees. Retry only safe operations within an overall deadline. Avoid duplicate playback sessions when the user double-clicks.
-- Keep credentials, local databases, caches, logs, captured traffic, real watch histories and signed links outside source control. Prefer small changes with a single user-facing behavior. Separate mechanical formatting and unrelated refactors.
+- Keep credentials, local databases, logs, captured traffic, viewing history and signed links outside the checkout. Git ignores `.local/` and the root `TRIALS.csv` for working notes and anonymized trials. Cloud sync can still copy ignored files. Store private machine reports outside synced folders.
+- Before publishing a branch, check the staged diff and commit author address. Use a GitHub noreply address for this repository if you want to keep your personal email private.
 
 ### Continuous integration
 

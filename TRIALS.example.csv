@@ -1,0 +1,3 @@
+case_id,category,run,client,source,result,first_frame_seconds,video,audio,english,playback_mode,failure_stage,notes
+C01,fixture,1,browser,baseline,,,,,,,,
+C01,fixture,1,browser,candidate,,,,,,,,
