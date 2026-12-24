@@ -6,7 +6,7 @@ interface ButtonProps extends ComponentProps<'button'> {
   variant?: 'primary' | 'secondary' | 'text'
 }
 
-export function Button({ variant = 'text', type = 'button', className, ...props }: ButtonProps) {
+export const Button = ({ variant = 'text', type = 'button', className, ...props }: ButtonProps) => {
   const classes = [styles.button, styles[variant], className].filter(Boolean).join(' ')
   return <button {...props} type={type} className={classes} />
 }
@@ -17,7 +17,7 @@ interface IconButtonProps extends Omit<ButtonProps, 'children'> {
   iconSize?: number
 }
 
-export function IconButton({ icon: Icon, iconSize, ...props }: IconButtonProps) {
+export const IconButton = ({ icon: Icon, iconSize, ...props }: IconButtonProps) => {
   return (
     <Button {...props}>
       <Icon aria-hidden="true" size={iconSize} />

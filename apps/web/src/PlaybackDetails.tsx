@@ -36,7 +36,7 @@ const startupLabels: Record<StaticStartupStatus, string> = {
   unavailable: 'Measurement unavailable',
 }
 
-function startupLabel(startup: Startup) {
+const startupLabel = (startup: Startup) => {
   if (startup.status === 'started') {
     return Math.round(startup.firstFrameMs) + ' ms to first playing frame'
   }
@@ -56,7 +56,7 @@ const DetailRow = ({ label, children, announce }: DetailRowProps) => (
   </>
 )
 
-export function PlaybackDetails({ playback, startup, buffering }: PlaybackDetailsProps) {
+export const PlaybackDetails = ({ playback, startup, buffering }: PlaybackDetailsProps) => {
   const details = useRef<HTMLDialogElement>(null)
   const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (

@@ -34,7 +34,7 @@ interface Session {
 
 export const initialSession: Session = { playback: initialPlayback, startup: null }
 
-function applyFrameReport(state: Session, report: FrameReport): Session {
+const applyFrameReport = (state: Session, report: FrameReport): Session => {
   const { playback, startup } = state
   if (startup?.status !== 'pending' || playback.attempt !== report.attempt) {
     return state
@@ -56,7 +56,7 @@ function applyFrameReport(state: Session, report: FrameReport): Session {
   }
 }
 
-export function sessionReducer(state: Session, action: Action): Session {
+export const sessionReducer = (state: Session, action: Action): Session => {
   if (action.type === 'buffer') {
     if (!state.buffering || state.playback.attempt !== action.attempt) {
       return state

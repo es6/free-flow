@@ -9,7 +9,7 @@ const chapters = [
   { name: 'The return', seconds: 18 },
 ]
 
-function formatTime(seconds: number) {
+const formatTime = (seconds: number) => {
   const minutes = Math.floor(seconds / 60)
   const remainder = Math.floor(seconds % 60)
   return minutes + ':' + String(remainder).padStart(2, '0')
@@ -23,13 +23,13 @@ type Props = {
   onPlay: (seconds: number) => void
 }
 
-export function TitleScreen({
+export const TitleScreen = ({
   resumeSeconds,
   restoreFocus,
   captions,
   onToggleCaptions,
   onPlay,
-}: Props) {
+}: Props) => {
   return (
     <>
       <section className={styles.intro}>

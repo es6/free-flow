@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-async function expectPlaying(page: Page, after = 0) {
+const expectPlaying = async (page: Page, after = 0) => {
   await expect
     .poll(() =>
       page
@@ -10,7 +10,7 @@ async function expectPlaying(page: Page, after = 0) {
     .toBeGreaterThan(after)
 }
 
-async function expectCue(page: Page, time: number, text: string) {
+const expectCue = async (page: Page, time: number, text: string) => {
   const player = page.locator('video')
   await player.evaluate((video: HTMLVideoElement, target) => {
     video.currentTime = target
@@ -163,7 +163,6 @@ test('Back cancels the pending lookup and restores focus before the next chapter
   page,
 }) => {
   const lookup = '**/api/playback/umbra'
-  // Leave only the first request unanswered. The next one reaches the real API.
   await page.route(lookup, () => {}, { times: 1 })
   const play = page.getByRole('button', { name: 'Play', exact: true })
   const details = page.getByRole('button', { name: 'Playback details' })
@@ -195,7 +194,7 @@ test('Back cancels the pending lookup and restores focus before the next chapter
   await expectCue(page, 12, 'Totality.')
 })
 
-async function withholdFrames(page: Page) {
+const withholdFrames = async (page: Page) => {
   await page.evaluate(() => {
     HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1
   })

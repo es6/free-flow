@@ -8,12 +8,12 @@ import { usePlayback } from './usePlayback'
 import { Button } from './ui/Button'
 import styles from './App.module.css'
 
-export function App() {
+export const App = () => {
   const { playback, startup, buffering, play, retry, back, report } = usePlayback()
   const [captions, setCaptions] = useState(true)
   const bookmark = useBookmark('free-flow:umbra:v1:seconds', 24)
 
-  function returnToTitle() {
+  const returnToTitle = () => {
     bookmark.refresh()
     back()
   }
@@ -52,7 +52,7 @@ export function App() {
   )
 }
 
-function Brand() {
+const Brand = () => {
   return (
     <div className={styles.brand}>
       <svg

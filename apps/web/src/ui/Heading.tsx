@@ -6,8 +6,7 @@ type Props = ComponentProps<'h1'> & {
   variant: 'display' | 'panel' | 'message'
 }
 
-// The element sets the document outline. The variant alone sets the appearance.
-export function Heading({ as: Element, variant, className, ...props }: Props) {
+export const Heading = ({ as: Element, variant, className, ...props }: Props) => {
   const classes = [styles[variant], className].filter(Boolean).join(' ')
   return <Element {...props} className={classes} />
 }

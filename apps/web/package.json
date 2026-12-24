@@ -9,7 +9,7 @@
     "dev": "vite",
     "format": "prettier --write src tests",
     "format:check": "prettier --check src tests",
-    "lint": "eslint src tests --max-warnings 0",
+    "lint": "eslint src tests preview vite.config.ts playwright.config.ts --max-warnings 0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test"
