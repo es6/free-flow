@@ -1,33 +1,23 @@
 import { useRef } from 'react'
 import { Activity, X } from 'lucide-react'
-import { assertNever, type PlaybackState, type Source } from './playbackState'
+import type { PlaybackState, Source } from './playbackState'
 import styles from './App.module.css'
 
-const sourceLabels: Record<Source, string> = {
+type Delivery = Exclude<PlaybackState['phase'], 'selected'> | Source
+
+const labels: Record<Delivery, string> = {
+  idle: 'Waiting for playback',
+  resolving: 'Checking sources…',
+  starting: 'Checking sources…',
+  'plan-error': 'Playback options unavailable',
   primary: 'Primary selected',
   backup: 'Backup selected',
-}
-
-function deliveryLabel(playback: PlaybackState) {
-  switch (playback.phase) {
-    case 'idle':
-      return 'Waiting for playback'
-    case 'resolving':
-    case 'starting':
-      return 'Checking sources…'
-    case 'selected':
-      return sourceLabels[playback.source]
-    case 'plan-error':
-      return 'Playback options unavailable'
-    case 'source-error':
-      return 'Both sources failed'
-    default:
-      return assertNever(playback)
-  }
+  'source-error': 'Both sources failed',
 }
 
 export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
   const details = useRef<HTMLDialogElement>(null)
+  const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (
     <>
       <button
@@ -51,7 +41,7 @@ export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
         </p>
         <dl>
           <dt>Delivery</dt>
-          <dd>{deliveryLabel(playback)}</dd>
+          <dd>{labels[delivery]}</dd>
           <dt>Format</dt>
           <dd>720p · H.264 · 24 fps</dd>
           <dt>Captions</dt>

@@ -47,7 +47,7 @@ docs/decisions/                short rationale for consequential changes
 
 Keep each PR focused on one behavior. Aim for at most 500 changed lines, counting additions and deletions. Split larger changes where practical. Disclose generated files separately and isolate large lockfile updates in their own commit. Explain any unavoidable oversize diff in the PR description.
 
-Run `.\web.ps1 format:check` from the root to check web source and browser tests. Use `.\web.ps1 format` to apply Prettier. See [player controls and state ownership](ARCHITECTURE.md#player-controls-and-state-ownership) before adding a shared store.
+Run `.\web.ps1 check` from the root for Prettier, ESLint, strict TypeScript and the production build. Use `.\web.ps1 format` to apply Prettier and `.\web.ps1 lint` to run ESLint alone. Run `.\web.ps1 test` for playback or API changes.
 
 - Organize each feature around a user action. A playback request might cross `features/player/usePlayback.ts`, `src/playback/start.rs` and `src/playback/select.rs`. A small Rust feature can begin in one file with unit tests in a private test module.
 - Keep routes thin. Authorize resources on the server. Put selection and timing rules in deterministic functions. Pass time and normalized data explicitly. Keep SQL close to its feature and share the connection pool. Avoid generic repository layers and one trait for every type.
@@ -57,6 +57,16 @@ Run `.\web.ps1 format:check` from the root to check web source and browser tests
 - Use TypeScript strict mode, ESLint and Prettier. Validate external payloads at runtime. Use Rust stable, rustfmt, Clippy and explicit errors at boundaries. Choose enums for mutually exclusive states. Avoid panicking on recoverable failures. Explain any narrow lint suppression. Generate the TypeScript client from OpenAPI and never hand-edit generated files.
 - Apply cancellation, deadlines and concurrency limits at every external operation. Terminate orphaned process trees. Retry only safe operations within an overall deadline. Avoid duplicate playback sessions when the user double-clicks.
 - Keep credentials, local databases, caches, logs, captured traffic, real watch histories and signed links outside source control. Prefer small changes with a single user-facing behavior. Separate mechanical formatting and unrelated refactors.
+
+### Frontend conventions
+
+- Use braces for every control-flow body, including early returns. Use a ternary for a simple value or view choice. Avoid nested ternaries and side effects inside them. Name a complicated condition after the rule it represents.
+- Start work caused by a click in the event handler. Give one hook ownership of a request and its cancellation. Use effects for lifecycle cleanup and synchronization with external systems. Keep reducers pure.
+- Model mutually exclusive states as discriminated unions. Keep switches exhaustive and branches short. Extract a view when its markup obscures the decision. Preserve the identity of a live video element across metadata and source selection.
+- Validate external data at the boundary and infer internal types from the schema. Keep origin restrictions and failure behavior explicit. Avoid repeating validation in components.
+- Prefer semantic HTML and CSS Modules. Share a component when it owns repeated visual or accessibility decisions. Keep heading level independent of appearance. See [state and component ownership](ARCHITECTURE.md#player-controls-and-state-ownership).
+- Test a schema or transition without a browser. Use Chrome for media decoding, focus, cancellation and timed cues. A table of named cases works when only inputs and expectations vary. Separate journeys with different actions or failure paths. Keep fixture mechanics outside the story and synchronize on observable events.
+- During review, identify the owner of each side effect and the mistake each new test would catch. Check whether the viewer's steps are clear without first reading the mock. Review the actual diff even when every automated check passes.
 
 ## Tests that justify their maintenance
 

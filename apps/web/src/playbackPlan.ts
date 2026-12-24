@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // The preview only accepts simple same-origin paths for the generated media.
 const videoPath = z.string().regex(/^\/fixture\/[\w-]+\.mp4$/)
-const planSchema = z
+export const planSchema = z
   .object({
     primary: videoPath,
     backup: videoPath,
@@ -17,6 +17,8 @@ export async function getPlaybackPlan(title: string, signal: AbortSignal): Promi
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     cache: 'no-store',
   })
-  if (!response.ok) throw new Error('Playback plan unavailable')
+  if (!response.ok) {
+    throw new Error('Playback plan unavailable')
+  }
   return planSchema.parse(await response.json())
 }

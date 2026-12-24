@@ -6,17 +6,17 @@ The first working piece is a local React player for **Umbra**, a silent 24-secon
 
 In two PowerShell terminals at the project root, run `.\web.ps1 api` for Rust and `.\web.ps1` for React. Leave both running and use Ctrl+C to stop each. Restart the API after editing Rust. The launcher uses the current user's Rust installation and chooses a compatible Node installation without changing your system PATH.
 
-Run `.\web.ps1 build` for TypeScript and bundling. Run `.\web.ps1 test` for the Chrome tests. Playwright can start both servers or reuse them if already running.
+Run `.\web.ps1 check` for formatting, ESLint, TypeScript and bundling. Run `.\web.ps1 test` for the focused TypeScript checks and Chrome journeys. Playwright can start both servers or reuse them if already running.
 
 On a fresh machine use Rust stable, Node 24 with npm, Chrome and FFmpeg with libx264. Set `FFMPEG_PATH` to the executable if needed. Run `cargo run --locked` from `apps/server`. In `apps/web`, run `npm ci` once, then `npm run dev`, `npm run build` or `npm test`. The Vite development and preview servers generate the sample at startup, read it into memory and remove the temporary files. The static bundle alone has no video endpoint.
 
 ## T3 Code on Windows
 
-In **Settings → Projects → free-flow → Actions**, use **Import scripts** if an action from [t3.json](t3.json) is missing. These actions run manually. In a new checkout, run **Set up fresh checkout** once to install the locked web dependencies. It skips an existing `node_modules` folder.
+In **Settings → Projects → free-flow → Actions**, use **Import scripts** if an action from [t3.json](t3.json) is missing. These actions run manually. In a new checkout, run **Set up fresh checkout** once to install the locked web dependencies. It skips an existing `node_modules` folder. After a lockfile change, run `npm ci` in `apps/web` with Node 24 to refresh an existing checkout.
 
-Start **Start Rust API** and **Start web preview** in the same checkout. **Check web** checks formatting, types and the build. **Check Rust** runs rustfmt, Clippy and tests. **Test playback in Chrome** runs the browser suite. The preview and API share fixed ports across checkouts. Stop an older checkout's servers before testing another branch so Playwright won't reuse the wrong build.
+Run **Start Rust API** and **Start web preview** in the same checkout. **Check web** runs `.\web.ps1 check`. **Check Rust** runs rustfmt, Clippy and tests. **Test playback in Chrome** runs the playback suite. The preview and API share fixed ports across checkouts. Stop an older checkout's servers before testing another branch so Playwright won't reuse the wrong build.
 
-Use an Astra High thread for planning. During the frontend trial, ask T3 to delegate a specific change to Sonnet 5.6 and use Sol Medium for independent verification if needed. Check that the child thread shows the requested provider. The model names in [AGENTS.md](AGENTS.md) are preferences. [CLAUDE.md](CLAUDE.md) imports the same instructions for Claude Code. Keep the next change separate from setup and review it on GitHub.
+Use the model preferences in [AGENTS.md](AGENTS.md) and the [frontend conventions](CONTRIBUTING.md#frontend-conventions) when handing off work. [CLAUDE.md](CLAUDE.md) imports the same guidance for Claude Code. Review changes on GitHub.
 
 ## Review the Rust API
 

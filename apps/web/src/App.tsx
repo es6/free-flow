@@ -1,20 +1,20 @@
-import { useReducer, useState } from 'react'
+import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Player } from './Player'
 import { PlaybackDetails } from './PlaybackDetails'
 import { TitleScreen } from './TitleScreen'
-import { initialPlayback, playbackReducer } from './playbackState'
 import { useBookmark } from './useBookmark'
+import { usePlayback } from './usePlayback'
 import styles from './App.module.css'
 
 export function App() {
-  const [playback, dispatch] = useReducer(playbackReducer, initialPlayback)
+  const { playback, play, retry, back, report } = usePlayback()
   const [captions, setCaptions] = useState(true)
   const bookmark = useBookmark('free-flow:umbra:v1:seconds', 24)
 
   function returnToTitle() {
     bookmark.refresh()
-    dispatch({ type: 'back' })
+    back()
   }
 
   return (
@@ -36,14 +36,14 @@ export function App() {
           restoreFocus={playback.restoreFocus}
           captions={captions}
           onToggleCaptions={() => setCaptions(!captions)}
-          onPlay={(startSeconds) => dispatch({ type: 'play', startSeconds })}
+          onPlay={play}
         />
       ) : (
         <Player
-          key={playback.attempt}
           state={playback}
           captions={captions}
-          dispatch={dispatch}
+          report={report}
+          onRetry={retry}
           onProgress={bookmark.save}
         />
       )}

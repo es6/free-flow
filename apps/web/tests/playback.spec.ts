@@ -19,17 +19,13 @@ async function expectCue(page: Page, time: number, text: string) {
     .poll(() =>
       player.evaluate((video: HTMLVideoElement) => {
         const track = video.textTracks[0]
-        if (track?.mode !== 'showing' || track.language !== 'en') return null
+        if (track?.mode !== 'showing' || track.language !== 'en') {
+          return null
+        }
         return (track.activeCues?.[0] as VTTCue | undefined)?.text
       }),
     )
     .toBe(text)
-}
-
-declare global {
-  interface Window {
-    abandoned: { signal: AbortSignal; settle: () => void }
-  }
 }
 
 test.beforeEach(async ({ page }) => {
@@ -77,18 +73,18 @@ test('a chapter can be resumed after reload and completion clears the bookmark',
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })
 
-test('when both sources fail the viewer can retry without refreshing', async ({ page }) => {
+test('retry starts at the requested chapter after both sources fail', async ({ page }) => {
   const details = page.getByRole('button', { name: 'Playback details' })
   const dialog = page.getByRole('dialog')
   await page.route('**/fixture/backup.mp4', (route) => route.fulfill({ status: 503 }))
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Play Totality' }).click()
   await expect(page.getByRole('alert')).toContainText('Neither source could play')
   await details.click()
   await expect(dialog).toContainText('Both sources failed')
   await page.keyboard.press('Escape')
   await page.unroute('**/fixture/backup.mp4')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expectPlaying(page)
+  await expectPlaying(page, 12)
   await details.click()
   await expect(dialog).toContainText('Backup selected')
 })
@@ -132,82 +128,37 @@ test('keyboard users can opt out of captions and return to Play', async ({ page 
   await expect(page.getByRole('button', { name: /^Resume/ })).toBeFocused()
 })
 
-for (const outcome of ['failure', 'success'] as const) {
-  test(`a late ${outcome} from an abandoned attempt leaves the next one playing`, async ({
-    page,
-  }) => {
-    // Hold the first plan request and ignore its cancellation, so it can still finish later.
-    await page.evaluate((outcome) => {
-      const realFetch = window.fetch
-      window.fetch = (input, init) => {
-        if (input !== '/api/playback/umbra') return realFetch(input, init)
-        window.fetch = realFetch
-        const signal = init?.signal
-        if (!signal) throw new Error('Missing playback cancellation signal')
-        return new Promise((resolve, reject) => {
-          const plan = {
-            primary: '/fixture/primary.mp4',
-            backup: '/fixture/stale.mp4',
-            englishCaptions: '/stale.en.vtt',
-          }
-          const settle = () =>
-            outcome === 'success'
-              ? resolve(Response.json(plan))
-              : reject(new TypeError('Late failure'))
-          window.abandoned = { signal, settle }
-        })
-      }
-    }, outcome)
+test('Back cancels the pending lookup and restores focus before the next chapter', async ({
+  page,
+}) => {
+  const lookup = '**/api/playback/umbra'
+  // Leave only the first request unanswered. The next one reaches the real API.
+  await page.route(lookup, () => {}, { times: 1 })
+  const play = page.getByRole('button', { name: 'Play', exact: true })
+  const details = page.getByRole('button', { name: 'Playback details' })
+  const dialog = page.getByRole('dialog')
 
-    const play = page.getByRole('button', { name: 'Play', exact: true })
-    const details = page.getByRole('button', { name: 'Playback details' })
-    const dialog = page.getByRole('dialog')
-    await play.click()
-    await page.waitForFunction(() => Boolean(window.abandoned))
-    await expect(page.getByRole('status')).toContainText('Loading playback options')
-    await page.getByRole('button', { name: 'Umbra' }).click()
-    await expect(play).toBeFocused()
-    expect(await page.evaluate(() => window.abandoned.signal.aborted)).toBe(true)
-    await details.click()
-    await expect(dialog).toContainText('Waiting for playback')
-    await page.keyboard.press('Escape')
-
-    await page.getByRole('button', { name: 'Play Totality' }).click()
-    await expectPlaying(page, 12)
-    const before = await page.locator('video').evaluate((video: HTMLVideoElement) => {
-      const time = video.currentTime
-      window.abandoned.settle()
-      return time
-    })
-    await expectPlaying(page, before)
-    await expect(page.locator('video')).toHaveJSProperty(
-      'currentSrc',
-      new URL('/fixture/backup.mp4', page.url()).href,
-    )
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    await details.click()
-    await expect(dialog).toContainText('Backup selected')
-    await page.keyboard.press('Escape')
-    await page.locator('video').evaluate((video: HTMLVideoElement) => video.pause())
-    await expectCue(page, 12, 'Totality.')
+  const pending = page.waitForRequest(lookup)
+  await play.click()
+  const first = await pending
+  // Require cancellation before the eight-second lookup deadline.
+  const cancelled = page.waitForEvent('requestfailed', {
+    predicate: (request) => request === first,
+    timeout: 4000,
   })
-}
+  await page.getByRole('button', { name: 'Umbra' }).click()
+  await cancelled
+  await expect(play).toBeFocused()
+  await details.click()
+  await expect(dialog).toContainText('Waiting for playback')
+  await page.keyboard.press('Escape')
 
-const validPlan = {
-  primary: '/fixture/primary.mp4',
-  backup: '/fixture/backup.mp4',
-  englishCaptions: '/umbra.en.vtt',
-}
-
-for (const [flaw, json] of [
-  ['repeats a source', { ...validPlan, backup: validPlan.primary }],
-  ['escapes the fixture directory', { ...validPlan, backup: '/fixture/../other.mp4' }],
-  ['points captions off-site', { ...validPlan, englishCaptions: '//example.invalid/umbra.en.vtt' }],
-] as const) {
-  test(`a plan that ${flaw} never reaches the player`, async ({ page }) => {
-    await page.route('**/api/playback/umbra', (route) => route.fulfill({ json }))
-    await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('Could not load playback options')
-    await expect(page.locator('video')).toHaveCount(0)
-  })
-}
+  await page.getByRole('button', { name: 'Play Totality' }).click()
+  await expectPlaying(page, 12)
+  const player = page.locator('video')
+  await details.click()
+  await expect(dialog).toContainText('Backup selected')
+  await page.keyboard.press('Escape')
+  await player.evaluate((video: HTMLVideoElement) => video.pause())
+  await expectCue(page, 12, 'Totality.')
+})

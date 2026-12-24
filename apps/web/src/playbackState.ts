@@ -18,14 +18,17 @@ export type ActivePlayback = Attempt &
 export type PlaybackState =
   { phase: 'idle'; attempt: number; restoreFocus: boolean } | ActivePlayback
 
-export type PlaybackAction =
-  | { type: 'play'; startSeconds: number }
-  | { type: 'back' }
-  | { type: 'retry'; attempt: number }
-  | { type: 'resolved'; attempt: number; plan: PlaybackPlan }
-  | { type: 'plan-failed'; attempt: number }
+// What the video element reports about one attempt.
+export type SourceReport =
   | { type: 'source-selected'; attempt: number; source: Source }
   | { type: 'source-failed'; attempt: number }
+
+export type PlaybackAction =
+  | { type: 'load'; attempt: number; startSeconds: number }
+  | { type: 'back' }
+  | { type: 'resolved'; attempt: number; plan: PlaybackPlan }
+  | { type: 'plan-failed'; attempt: number }
+  | SourceReport
 
 export const initialPlayback: PlaybackState = { phase: 'idle', attempt: 0, restoreFocus: false }
 
@@ -34,34 +37,48 @@ export function assertNever(_value: never): never {
 }
 
 export function playbackReducer(state: PlaybackState, action: PlaybackAction): PlaybackState {
-  if (action.type === 'play') {
-    if (state.phase !== 'idle') return state
-    const { startSeconds } = action
-    return { phase: 'resolving', attempt: state.attempt + 1, startSeconds }
+  if (action.type === 'load') {
+    // Play and Retry both load. Attempt IDs only move forward.
+    if (action.attempt <= state.attempt) {
+      return state
+    }
+    const { attempt, startSeconds } = action
+    return { phase: 'resolving', attempt, startSeconds }
   }
-  if (state.phase === 'idle') return state
-  if (action.type === 'back') return { phase: 'idle', attempt: state.attempt, restoreFocus: true }
-  if (action.attempt !== state.attempt) return state
+  if (state.phase === 'idle') {
+    return state
+  }
+  if (action.type === 'back') {
+    return { phase: 'idle', attempt: state.attempt, restoreFocus: true }
+  }
+  // Everything else reports on one attempt. Ignore late reports from any other.
+  if (action.attempt !== state.attempt) {
+    return state
+  }
 
   const { attempt, startSeconds } = state
   switch (action.type) {
-    case 'retry':
-      if (state.phase !== 'plan-error' && state.phase !== 'source-error') return state
-      return { phase: 'resolving', attempt: attempt + 1, startSeconds }
     case 'resolved':
-      if (state.phase !== 'resolving') return state
-      return { phase: 'starting', attempt, startSeconds, plan: action.plan }
+      if (state.phase === 'resolving') {
+        return { phase: 'starting', attempt, startSeconds, plan: action.plan }
+      }
+      return state
     case 'plan-failed':
-      if (state.phase !== 'resolving') return state
-      return { phase: 'plan-error', attempt, startSeconds }
+      if (state.phase === 'resolving') {
+        return { phase: 'plan-error', attempt, startSeconds }
+      }
+      return state
     case 'source-selected':
-      if (state.phase !== 'starting') return state
-      return { ...state, phase: 'selected', source: action.source }
+      if (state.phase === 'starting') {
+        return { ...state, phase: 'selected', source: action.source }
+      }
+      return state
     case 'source-failed':
-      // Only the backup <source> reports exhaustion, even if it already supplied metadata.
-      if (state.phase !== 'starting' && !(state.phase === 'selected' && state.source === 'backup'))
-        return state
-      return { phase: 'source-error', attempt, startSeconds }
+      // Later failures fire on the video element. Midstream recovery is not handled yet.
+      if (state.phase === 'starting') {
+        return { phase: 'source-error', attempt, startSeconds }
+      }
+      return state
     default:
       return assertNever(action)
   }

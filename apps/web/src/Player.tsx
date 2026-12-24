@@ -1,45 +1,17 @@
-import { useEffect, useState, type Dispatch } from 'react'
-import { getPlaybackPlan } from './playbackPlan'
-import { assertNever, type ActivePlayback, type PlaybackAction } from './playbackState'
+import { useState, type Dispatch } from 'react'
+import type { PlaybackPlan } from './playbackPlan'
+import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
 import styles from './App.module.css'
 
 type Props = {
   state: ActivePlayback
   captions: boolean
-  dispatch: Dispatch<PlaybackAction>
+  report: Dispatch<SourceReport>
+  onRetry: () => void
   onProgress: (seconds: number) => void
 }
 
-// Mounted once per attempt, so the video and caption error start fresh on retry.
-export function Player({ state, captions, dispatch, onProgress }: Props) {
-  const [captionError, setCaptionError] = useState(false)
-  const { phase, attempt, startSeconds } = state
-
-  useEffect(() => {
-    if (phase !== 'resolving') return
-    const controller = new AbortController()
-    getPlaybackPlan('umbra', controller.signal).then(
-      (plan) => {
-        if (!controller.signal.aborted) dispatch({ type: 'resolved', attempt, plan })
-      },
-      () => {
-        if (!controller.signal.aborted) dispatch({ type: 'plan-failed', attempt })
-      },
-    )
-    return () => controller.abort()
-  }, [phase, attempt, dispatch])
-
-  function selectSource(video: HTMLVideoElement, backup: string) {
-    video.currentTime = startSeconds
-    const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
-    dispatch({ type: 'source-selected', attempt, source })
-  }
-
-  function recordProgress(video: HTMLVideoElement) {
-    if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) return
-    onProgress(video.ended ? 0 : video.currentTime)
-  }
-
+export function Player({ state, onRetry, ...videoProps }: Props) {
   switch (state.phase) {
     case 'resolving':
       return (
@@ -48,63 +20,90 @@ export function Player({ state, captions, dispatch, onProgress }: Props) {
         </section>
       )
     case 'plan-error':
+      return <PlaybackError message="Could not load playback options." onRetry={onRetry} />
     case 'source-error':
-      return (
-        <section className={styles.viewer} aria-label="Video player">
-          <div role="alert">
-            <h2>
-              {state.phase === 'plan-error'
-                ? 'Could not load playback options.'
-                : 'Neither source could play.'}
-            </h2>
-            <button className={styles.play} onClick={() => dispatch({ type: 'retry', attempt })}>
-              Try again
-            </button>
-          </div>
-        </section>
-      )
+      return <PlaybackError message="Neither source could play." onRetry={onRetry} />
+    // One element for both phases, so selecting a source does not remount the video.
     case 'starting':
-    case 'selected': {
-      const { plan } = state
-      return (
-        <section className={styles.viewer} aria-label="Video player">
-          <video
-            aria-label="Umbra"
-            controls
-            autoPlay
-            playsInline
-            muted
-            onErrorCapture={(event) => {
-              // Track errors do not bubble. Losing the caption file still leaves playable video.
-              if (event.target instanceof HTMLTrackElement) setCaptionError(true)
-            }}
-            onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
-            onTimeUpdate={(event) => recordProgress(event.currentTarget)}
-            onEnded={() => onProgress(0)}
-          >
-            <source src={plan.primary} type="video/mp4" />
-            <source
-              src={plan.backup}
-              type="video/mp4"
-              onError={() => dispatch({ type: 'source-failed', attempt })}
-            />
-            <track
-              kind="captions"
-              label="English"
-              srcLang="en"
-              src={plan.englishCaptions}
-              default={captions}
-            />
-          </video>
-          {captionError && (
-            <span role="alert" className={styles.error}>
-              English captions could not load.
-            </span>
-          )}
-        </section>
-      )
-    }
+    case 'selected':
+      return <Video {...videoProps} {...state} />
     default:
       return assertNever(state)
   }
+}
+
+function PlaybackError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <section className={styles.viewer} aria-label="Video player">
+      <div role="alert">
+        <h2>{message}</h2>
+        <button className={styles.play} onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    </section>
+  )
+}
+
+type VideoProps = Pick<Props, 'captions' | 'report' | 'onProgress'> & {
+  attempt: number
+  startSeconds: number
+  plan: PlaybackPlan
+}
+
+function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
+  const [captionError, setCaptionError] = useState(false)
+
+  function selectSource(video: HTMLVideoElement, backup: string) {
+    video.currentTime = startSeconds
+    const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
+    report({ type: 'source-selected', attempt, source })
+  }
+
+  function recordProgress(video: HTMLVideoElement) {
+    if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
+      return
+    }
+    onProgress(video.ended ? 0 : video.currentTime)
+  }
+
+  return (
+    <section className={styles.viewer} aria-label="Video player">
+      <video
+        aria-label="Umbra"
+        controls
+        autoPlay
+        playsInline
+        muted
+        onErrorCapture={(event) => {
+          // Track errors do not bubble. Losing the caption file still leaves playable video.
+          if (event.target instanceof HTMLTrackElement) {
+            setCaptionError(true)
+          }
+        }}
+        onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
+        onTimeUpdate={(event) => recordProgress(event.currentTarget)}
+        onEnded={() => onProgress(0)}
+      >
+        <source src={plan.primary} type="video/mp4" />
+        <source
+          src={plan.backup}
+          type="video/mp4"
+          onError={() => report({ type: 'source-failed', attempt })}
+        />
+        <track
+          kind="captions"
+          label="English"
+          srcLang="en"
+          src={plan.englishCaptions}
+          default={captions}
+        />
+      </video>
+      {captionError && (
+        <span role="alert" className={styles.error}>
+          English captions could not load.
+        </span>
+      )}
+    </section>
+  )
 }

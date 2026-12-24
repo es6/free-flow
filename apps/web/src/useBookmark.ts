@@ -17,8 +17,11 @@ export function useBookmark(key: string, durationSeconds: number) {
   function save(seconds: number) {
     latestSeconds.current = seconds
     try {
-      if (seconds === 0) localStorage.removeItem(key)
-      else localStorage.setItem(key, String(seconds))
+      if (seconds === 0) {
+        localStorage.removeItem(key)
+      } else {
+        localStorage.setItem(key, String(seconds))
+      }
     } catch {
       // An in-memory bookmark still works when browser storage is blocked.
     }
