@@ -6,6 +6,7 @@ import styles from './App.module.css'
 const labels: Record<Delivery, string> = {
   idle: 'Waiting for playback',
   checking: 'Checking sources…',
+  'plan-error': 'Playback options unavailable',
   primary: 'Primary selected',
   backup: 'Backup selected',
   failed: 'Both sources failed',
