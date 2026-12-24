@@ -1,0 +1,103 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function expectPlaying(page: Page, after = 0) {
+  await expect
+    .poll(() =>
+      page
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => (video.paused ? 0 : video.currentTime)),
+    )
+    .toBeGreaterThan(after)
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+})
+
+test('a bogus 200 response falls back to playable video with timed English captions', async ({
+  page,
+}) => {
+  const primary = page.waitForResponse('**/fixture/primary.mp4')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  expect((await primary).status()).toBe(200)
+  await expectPlaying(page)
+  const player = page.locator('video')
+  expect(await player.evaluate((video: HTMLVideoElement) => video.currentSrc)).toMatch(
+    /\/backup\.mp4$/,
+  )
+
+  // Pause before seeking so the timing assertions don't depend on CI speed.
+  await player.evaluate((video: HTMLVideoElement) => video.pause())
+  for (const [time, text] of [
+    [12, 'Totality.'],
+    [8, 'Sunlight narrows to a crescent.'],
+  ] as const) {
+    await player.evaluate((video: HTMLVideoElement, target) => {
+      video.currentTime = target
+    }, time)
+    await expect
+      .poll(() =>
+        player.evaluate((video: HTMLVideoElement) => {
+          const track = video.textTracks[0]
+          if (track?.mode !== 'showing' || track.language !== 'en') return null
+          return (track.activeCues?.[0] as VTTCue | undefined)?.text
+        }),
+      )
+      .toBe(text)
+  }
+})
+
+test('a chapter can be resumed after reload and completion clears the bookmark', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Play The return' }).click()
+  await expectPlaying(page, 18)
+  await page.locator('video').evaluate((video: HTMLVideoElement) => video.pause())
+  await page.reload()
+  await page.getByRole('button', { name: /^Resume/ }).click()
+  await expectPlaying(page, 18)
+  await page.locator('video').evaluate((video: HTMLVideoElement) => {
+    video.currentTime = video.duration - 0.3
+  })
+  await expect
+    .poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.ended))
+    .toBe(true)
+  await page.getByRole('button', { name: 'Umbra' }).click()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+})
+
+test('when both sources fail the viewer can retry without refreshing', async ({ page }) => {
+  const details = page.getByRole('button', { name: 'Playback details' })
+  const dialog = page.getByRole('dialog')
+  await page.route('**/fixture/backup.mp4', (route) => route.fulfill({ status: 503 }))
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Neither source could play')
+  await details.click()
+  await expect(dialog).toContainText('Both sources failed')
+  await page.keyboard.press('Escape')
+  await page.unroute('**/fixture/backup.mp4')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expectPlaying(page)
+  await details.click()
+  await expect(dialog).toContainText('Backup selected')
+})
+
+test('a missing caption file is reported while the video continues', async ({ page }) => {
+  await page.route('**/umbra.en.vtt', (route) => route.fulfill({ status: 404 }))
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('English captions could not load')
+  await expectPlaying(page)
+})
+
+test('keyboard users can opt out of captions and return to Play', async ({ page }) => {
+  await page.getByRole('button', { name: 'English' }).press('Space')
+  await page.getByRole('button', { name: 'Play Totality' }).press('Enter')
+  await expectPlaying(page, 12)
+  const mode = await page
+    .locator('video')
+    .evaluate((video: HTMLVideoElement) => video.textTracks[0]?.mode)
+  expect(mode).toBe('disabled')
+  await page.getByRole('button', { name: 'Umbra' }).press('Enter')
+  await expect(page.getByRole('button', { name: /^Resume/ })).toBeFocused()
+})

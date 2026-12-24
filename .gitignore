@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+test-results/
+playwright-report/
+*.log
+.env
+.env.*
+!.env.example
+*.mp4
+*.mkv
+*.webm

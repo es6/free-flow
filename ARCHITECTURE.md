@@ -1,0 +1,149 @@
+# Free Flow · Architecture proposal for 1.0
+
+**Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Free Flow application with selective Jellyfin reuse. One backend process on the existing Windows desktop supervises FFmpeg child processes. Keep temporary video on E: with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
+
+**Backend decision.** Use Rust with Axum, Tokio, SQLx and PostgreSQL. Start with one Cargo package in `apps/server`. The [local web preview](README.md) uses generated media and browser storage. The backend remains planned. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [desktop measurements](DESKTOP.md).
+
+The first milestone is a complete viewing session on the user's actual desktop and a second browser. A beautiful catalog with an unreliable Play button fails that milestone.
+
+## Why this stack
+
+| Decision | What buys its place | When to change |
+|---|---|---|
+| React, strict TypeScript, Vite, React Router, CSS Modules and shared design tokens | A private app has little need for search engine indexing. [Vite's static build](https://vite.dev/guide/build) can ship from the API on one origin. CSS variables keep typography, focus, spacing, motion and layering consistent | Consider Next.js if public, server-rendered pages become important. Avoid a second set of server routes for the same domain |
+| Rust with [Axum](https://docs.rs/axum/latest/axum/) and Tokio | Typed playback decisions, explicit errors and practice with ownership and concurrency. One Cargo package with a library and a thin executable. Model mutually exclusive states with enums and handle them [exhaustively](https://doc.rust-lang.org/book/ch06-02-match.html) | Split the package only when a component needs independent deployment or reuse |
+| Local PostgreSQL with versioned SQL migrations | Practice writing SQL, constraints, transactions and operating one relational service. Use [SQLx](https://docs.rs/sqlx/latest/sqlx/macro.query.html) to check static queries against a migrated test schema | Revisit hosting if uptime requirements exceed the desktop's availability |
+| HTML video, native HLS where supported, [hls.js](https://github.com/video-dev/hls.js) where needed, WebVTT text tracks | Build custom controls while keeping media timing and buffering close to browser primitives. Start with progressive MP4. Add HLS for adaptive delivery and conversion | Re-evaluate Shaka if DASH becomes a real requirement. Validate HDR and audio on each target device |
+| A bounded in-process queue with durable rows only for resumable work | One deployment to start and recover. Avoid Redis or a separate job server while the work fits inside one host | Split a worker when measured contention, trust boundaries or independent scaling justify it |
+
+### Why these choices fit this project
+
+The primary engineering goals are reliable family viewing and learning to review production-quality changes. We chose Rust for practice with explicit ownership, error handling and concurrency. We accept a steeper learning curve than Go, especially for asynchronous work. Video quality and throughput still depend heavily on FFmpeg, the GPU and the network.
+
+A concrete Rust lesson is cancellation. When the user leaves a title, dropping the Rust handle alone can leave FFmpeg running. [Tokio's process documentation](https://docs.rs/tokio/latest/tokio/process/struct.Command.html#method.kill_on_drop) explains the default. Make one task responsible for the job, cancellation, termination, waiting for exit and releasing the cache reservation. Test cancellation with a real child. The compiler cannot decide when a film is no longer wanted.
+
+**Cancellation test.** Have one viewer start a conversion, leave during startup and immediately select a different edition. Delay the old job's completion until the new job starts. Verify that the old result cannot replace the new session, its child exits, its files are reclaimed and its GPU slot is released exactly once. Capture the trace, process count and disk usage before and after. The reviewer should be able to predict the failure and explain the fix without asking an agent.
+
+**Reference implementations.** [Axum's SQLx example](https://github.com/tokio-rs/axum/blob/main/examples/sqlx-postgres/src/main.rs) demonstrates the HTTP, runtime and PostgreSQL combination. [Windmill](https://github.com/windmill-labs/windmill/blob/main/backend/Cargo.toml) uses those components in a much larger backend. Borrow patterns that solve a concrete problem here. Its workspace size and dependency patches are specific to that project.
+
+**Styles.** Design tokens are shared named values for color, type, spacing and motion. [Tailwind theme variables](https://tailwindcss.com/docs/theme) can express them too. Prefer [CSS Modules](https://vite.dev/guide/features#css-modules) here so player overlays, focus states, reduced motion and fullscreen layout can be reviewed together next to the component. Tailwind's strengths are quick composition and consistent utility scales. Both approaches require design review. Avoid two complete styling systems.
+
+**Cache ownership.** Keep small, replaceable results like metadata and recent probe evidence in bounded API memory. Deduplicate concurrent checks for the same authorized key. Limit entries by size and time, scope them by identity and entitlement where needed, and recheck permissions on every access. Losing a cache entry must cause at most a fresh lookup. Persist accounts, progress and reviewed caption mappings in SQL. Keep temporary video on disk. A [shared Redis cache](https://redis.io/docs/latest/develop/use-cases/cache-aside/) becomes relevant when separate processes must coordinate or repeated upstream calls become a measured bottleneck. An in-memory job queue and a lookup cache serve different purposes.
+
+### Player controls and state ownership
+
+Keep the HTML video element as the authority for position, buffering, playback rate and timed cues. The preview uses its native controls. Build the branded timeline, chapter navigation, caption and audio menus around that same element. Keep native controls available until keyboard, touch, focus, fullscreen and caption behavior work on the target devices.
+
+Start with React state. Keep controls local and lift shared decisions to their nearest common parent. The player and its details dialog share one delivery status. Keep playback ticks out of application-wide state. Store navigable filters in the URL. Once the API exists, let a query cache own fetched data and let PostgreSQL own durable profile progress.
+
+Revisit Redux Toolkit if independent screens need to coordinate frequent client-side changes, such as editing the same queue from a mini-player and a queue manager with undo. Try a feature reducer first if the only issue is complex transitions within one feature.
+
+### Backend and repository are separate decisions
+
+One proposed repository lets one change update an API response, generated client, screen and acceptance test together. Build the web and API projects independently. Generate TypeScript from the API's OpenAPI document and check for drift in CI. Do not expose database entities as wire contracts. Split repositories for different owners, access rights or independent releases. In that case publish a versioned contract and run old-client compatibility tests before changing the server.
+
+### What the database actually does
+
+Even 50 simultaneous viewers sending a progress update every 15 seconds would average about 3.3 such writes per second. Updates can arrive in bursts. This estimate says little about actual video capacity. [SQLite](https://sqlite.org/whentouse.html) is credible here. PostgreSQL wins for this plan because learning concurrent SQL, migrations and recovery is an explicit goal.
+
+[PostgreSQL is free to self-host](https://www.postgresql.org/about/licence/). It adds a service to start and patch, database roles, credentials, a connection pool, local test setup, [backups](https://www.postgresql.org/docs/current/app-pgdump.html), restore drills and [major upgrades](https://www.postgresql.org/docs/current/upgrading.html). Keep it local and outside OneDrive, with a limited runtime role. Keep transactions short. Never hold a pool connection for an entire stream. Never put video bytes in SQL. If the database is unavailable, fail closed on new protected requests and show a clear retry state.
+
+| Data | Identity and invariant |
+|---|---|
+| Accounts, profiles and sessions | One invited account per person. Authorize every profile read, playback token, playlist, segment and subtitle request. Separate admin privileges |
+| Titles, episodes and editions | Catalog IDs identify a work. A stable file identity plus edition, timeline and selected audio identify a playback match. Expiring URLs are never primary keys |
+| Watchlist and progress | Unique per profile and item. Save edition too. Reject stale session updates by generation and sequence. Accept an intentional backward seek |
+| Caption matches | Key by edition fingerprint, audio track, subtitle revision and timing transform. Store provenance and review evidence. Keep personal offsets separate from shared corrections |
+| Playback attempts | Short-lived outcome and timings, no raw URLs. Evict old records. Separate operational data from watch history |
+
+### Worked example · delayed progress after a rewind
+
+Assume the newest playback session for a profile and episode owns its resume point. A phone has an update in flight when a TV takes over. The TV sends position 120 seconds, then rewinds to 30. The stored position is allowed to decrease. The order of viewer intent must never move backward.
+
+Run `node experiments/progress-model.mjs`. The [model](experiments/progress-model.mjs) enumerates 30 event orderings given the pending phone write and two TV requests. Checking the session at write time but checking sequence only on the earlier read failed 10 orderings. The atomic comparison passed all 30. These counts describe the finite scenario, never a production failure probability.
+
+For an existing row, a proposed PostgreSQL write after authenticating and authorizing the session is
+
+~~~sql
+UPDATE playback_progress
+SET position_ms = $1, last_sequence = $2
+WHERE profile_id = $3 AND item_id = $4
+  AND active_session_id = $5 AND last_sequence < $2
+RETURNING position_ms;
+~~~
+
+The server assigns the active session on takeover, with a fresh sequence baseline. The player numbers updates when the user acts and keeps that number on retry. The session and profile must come from validated context. A zero-row update may be stale, duplicated or missing. Never blindly insert or overwrite in response. [PostgreSQL at Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html) rechecks the predicate after waiting for a concurrent writer on the row. Test the SQL with real independent connections, including simultaneous takeover and retries. The model assumes takeover has already happened and does not execute the SQL.
+
+## Application boundaries
+
+~~~text
+Browser    React UI, player, accessibility, per-device capabilities
+   │       same-origin API with authenticated sessions
+   ▼
+Free Flow API
+   ├── Accounts, catalog, watchlists, progress ── PostgreSQL
+   ├── Playback coordinator ── source adapters ── permitted media
+   ├── Caption matching ── timing checks ── verified cue files
+   └── Bounded media jobs ── FFmpeg / NVENC ── temporary segments on E:
+~~~
+
+Free Flow owns identity, title mapping, timing evidence, progress and the choice of playback route. A source adapter can supply candidates without controlling the UI. Start with controlled fixtures, then one permitted real integration. No arbitrary URL entry, embedded third-party sites, advertising scripts, popups or provider credentials in the client.
+
+**Jellyfin and Gelato.** [Gelato](https://github.com/lostb1t/Gelato) bridges AIOStreams into a Jellyfin library. A custom web app that resolves candidates itself does not require that import step. AIOStreams also offers a [Jellyfin-compatible direct-play path](https://github.com/Viren070/AIOStreams/blob/main/packages/docs/content/docs/apps/jellyfin.mdx) with no server transcoding. Keep Jellyfin available as an integration if a native TV client or existing delivery feature wins a real device test. Use Gelato only if that route needs its catalog bridge. A separate TV backend introduces another login, playback history and subtitle behavior to reconcile. Do not keep two authoritative progress stores.
+
+Optional components mean a provider outage must leave sign-in, history, lists and other independent sources usable. A missing dependency can still prevent playback of a particular title. Avoid writing a Jellyfin-compatible server just to preserve that option.
+
+**Reuse policy.** Keep stock clients and a compatible service for the first device trial. A Rust API will not automatically satisfy a Jellyfin client. Measure the specific TV failure before forking. If required, keep a narrow patch against a pinned upstream version, a reproducible device test, a source and notice bundle and an update plan. Contribute generally useful changes upstream when feasible.
+
+The [server](https://github.com/jellyfin/jellyfin), [Web](https://github.com/jellyfin/jellyfin-web) and [Android TV](https://github.com/jellyfin/jellyfin-androidtv/blob/master/LICENSE) use GPL-family licenses. Treat distributing a modified binary to friends and serving modified web code to browsers as distribution. Follow the exact version's [terms](https://opensource.org/license/gpl-2.0), including notices, licensing the covered derivative work and providing corresponding source in a permitted manner. Merely running a modified GPLv2 server privately generally does not trigger distribution duties. [Swiftfin](https://github.com/jellyfin/Swiftfin) uses [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) with file-level obligations. Check dependencies and [branding](https://jellyfin.org/docs/general/contributing/branding/) separately. Use an installed FFmpeg executable first. Before redistributing any build check [FFmpeg's build-specific licensing](https://www.ffmpeg.org/legal.html). No Jellyfin code has been imported.
+
+## What happens after a viewer opens a title
+
+1. **Resolve a few options.** On deliberate interest, such as opening an episode, request candidates with a short deadline. Avoid fan-out for every poster. Validate title, episode, cut, runtime, audio and access. Cancel obsolete work on navigation. Do not initiate chargeable downloads as a side effect of browsing.
+2. **Check the media.** For a permitted progressive file read a bounded byte range, check actual container metadata, then decode a short piece of video and program audio. Probe a later keyframe when seeking is supported or risk justifies the extra cost. For HLS validate a playable rendition, initialization data when needed, and actual segments. A manifest alone proves little. Use hard time and byte ceilings around the process and network, since [ffprobe intervals](https://ffmpeg.org/ffprobe-all.html) can seek approximately. Surface incomplete checks as unknown. Never silently read a whole movie to check it.
+3. **Check the viewing device.** Prefer compatible direct delivery if permitted, if no provider secret is exposed, and if the browser can request the media and text tracks. Use [Media Capabilities](https://developer.mozilla.org/en-US/docs/Web/API/MediaCapabilities/decodingInfo) as a hint. Otherwise remux, convert audio only, or use FFmpeg/NVENC for incompatible video or a slow link. Protect picture quality where possible. Prefer a stable 1080p SDR stream over unreliable 4K. A compatible 2160p original can scale to a 1440p display.
+4. **Check English against this version.** Apply the policy below before automatic playback. Among qualified versions rank by rendering compatibility, source quality, sustainable throughput and measured reliability. Keep a backup of the same edit if possible. Do not show a green verified badge for metadata or a title-level match.
+5. **Start and measure.** At play time recheck expired credentials and the selected route. Cache short-lived evidence per viewer entitlement, file and delivery path, bounded by the link expiry. In the actual client record first [presented frame](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback), advancing playback time and stalls. A server-side decoder cannot prove a specific TV will display the video.
+6. **Recover safely.** On a stall distinguish intentional pause, buffering, expired delivery and decode failure. Try a bounded retry, then a verified copy on the same timeline, resume near the saved position and reselect captions. If timing is uncertain, pause and offer another version. Prevent retry loops. Never replace a selected edition with a different cut silently.
+
+Use provider-specific allowlists, validate destinations again after redirects, prevent access to local infrastructure from media inputs and restrict subprocess protocols and privileges. Isolate provider secrets and sanitize process errors. Review [OWASP's server-side request guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html). Keep access private, use framework authentication with secure cookies, [antiforgery protections](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) and trusted origins. Verify the desktop's patch status before inviting anyone.
+
+### Evidence from the local check
+
+Run `node experiments/playback-check.mjs` from the project root with the existing ShareX FFmpeg, or pass a compatible executable's path. This creates an eight-second synthetic clip with H.264 video and AAC audio, serves it over loopback and cleans up. Each decode requires output from both streams. No internet or provider accounts are needed.
+
+| Input | HTTP HEAD | Decode near start | Decode after seeking to 6 s |
+|---|---:|---|---|
+| Complete MP4 | 200 | Passed | Passed |
+| Same MP4 cut in half | 200 | Passed | Failed |
+| Error page labeled video/mp4 | 200 | Failed | Failed |
+
+These are observed results from the experiment. Even two successful samples say nothing conclusive about other positions, the intended language or future upstream uptime.
+
+## English in sync is a release condition
+
+**When English is enabled, never silently play an unverified track.** Search for another verified version first. If none exists, show “English timing unverified” and let the viewer wait, choose another version or explicitly continue without captions. No automatic downgrade to unsynced text. This intentionally reduces immediate coverage. A track's existence and its timing are distinct facts.
+
+- Preserve full dialogue and SDH as separate options. A forced-only track does not qualify. Prefer timed text authored for the exact edition. Use WebVTT in the browser where lossless enough. Preserve styled or bitmap originals when layout carries meaning.
+- Bind cue timestamps to the [media timeline](https://developer.mozilla.org/en-US/docs/Web/API/WebVTT_API), accounting for source start time, HLS discontinuities and conversion offsets. Use a single media clock through pause, seek and speed changes. Never run an independent wall-clock caption timer.
+- Keep **content timing** separate from **renderer timing**. A correctly rendered cue can be aligned to the wrong scene. Check matched dialogue across the start, middle and end, and after cuts, against reference cues or the chosen audio where meaningful. Dubbing and translation often differ. Never equate speech detection with a correct English translation.
+- A constant offset can be shifted. Uniform drift can be rescaled after validating anchors. Abrupt changes around a recap or extended cut require a rematch or reviewed segment-specific correction. Reject ambiguous matches. Treat machine-generated tracks as drafts.
+- In the pilot, mark tracks verified only for reviewed fixtures or human-approved matches on the exact timeline. Start with a proposed engineering budget of 100 ms against authored cue timestamps in controlled foreground playback. Test visible text and seeking. This measures the player's error, not artistic timing or arbitrary subtitle accuracy. Require review for perceptible dialogue mismatch. Calibrate on real devices before promising wider coverage.
+- Invalidate evidence on changed media, timing map, track revision or credible sync report. Preserve user offsets separately and never silently apply them to the next episode. Recheck on fallback. A real end-to-end guarantee across arbitrary remote media is impossible. The enforceable commitment is what the app will display when evidence is missing.
+
+## Scope, cost and delivery
+
+**Temporary storage only.** Use an application-owned working directory under E:\FreeFlow, outside OneDrive. Start with 100 GB total temporary video across conversions and cache, with at least 250 GB free on the drive. These are proposed ceilings, not preallocated space. Track reservations before writing, enforce actual byte limits, stop admission on pressure and clean up on completion, cancellation, expiry and restart. Never evict active jobs or touch unrelated files. Keep logs, backups, settings and caption evidence separate. Increase the budget only if measured rebuffering or startup improves.
+
+**Interface.** Use familiar streaming interactions and original branding. Prioritize a responsive home page, predictable Back behavior, keyboard and remote focus, reduced motion, touch targets, clear loading and error states, persistent controls for captions and audio, and a countdown with Cancel before the next episode. No autoplaying audio, focus traps or unexpected new tabs. For 1.0 use Continue Watching, My List and a simple “More like this” row based on shared genres and exclusions for completed titles. Leave advanced personalization, shared social features and watch parties for later.
+
+| Stage | Exit evidence |
+|---|---|
+| 1 · One complete viewing session | An invited user opens a test title, plays with synchronized English, seeks, closes and resumes on a second browser. Another profile cannot read their progress. A broken first option is skipped. No permanent video remains |
+| 2 · One real authorized provider | Compare direct and converted playback on the same edition. Show honest missing-caption states, handle an expired URL and survive an outage without losing progress. Test actual household bandwidth and GPU contention during gaming |
+| 3 · Family pilot | Check the least capable living-room device, phone and desktop. Verify cold boot, revoke access, prove cache cleanup and restore account data. Confirm a failed play can be traced by support ID without recording secrets |
+| After 1.0 | Consider extra providers, native integrations, a richer dashboard or recommendations using measured gaps |
+
+**Tooling readiness.** The current shell has Node 18.18.0. Cargo, rustc and psql were not on PATH at the last check. For implementation verify installed tooling, then provision a supported [Node LTS](https://nodejs.org/en/about/previous-releases), Rust stable with a Windows linker and local PostgreSQL as needed. Pin tested versions and commit application lockfiles. No software was installed during planning.
+
+[Review workflow, proposed file tree and tests](CONTRIBUTING.md) · [Desktop benchmarks](DESKTOP.md) · [Earlier alternatives](RESEARCH.md)
