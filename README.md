@@ -36,6 +36,8 @@ Predict what will happen if a server returns HTTP 200 and labels an HTML error p
 
 The browser tries the sources in order. The test checks that the media clock advances on the backup and the active English cue changes after two seeks. This catches failures that a check of HTTP status alone misses. It covers initial source selection. A stream stalling halfway through needs separate recovery logic.
 
+The [buffering test](apps/web/tests/buffering.spec.ts) holds the next byte range until Chrome runs out of frames. When delivery resumes, it checks that the same source advances past the interruption and displays the next English cue on time. This exercises the browser's own buffering behavior. Switching sources midstream remains planned.
+
 The preview saves one timestamp in this browser. It has no accounts or external providers. The sample checks timed descriptions on a known timeline. Testing real speech, edition mismatches, long-term drift and other devices remains open.
 
 ## Project notes
