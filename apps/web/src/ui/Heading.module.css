@@ -1,0 +1,29 @@
+@layer components {
+  .display {
+    font: 400 clamp(84px, 10vw, 174px)/1.1 var(--font-display);
+    letter-spacing: -0.07em;
+    margin: 0.04em 0 0.1em -0.032em;
+  }
+  .panel,
+  .message {
+    font-weight: 700;
+  }
+  .panel {
+    font-size: 21px;
+    margin: 0;
+  }
+  .message {
+    font-size: 1.5rem;
+    margin: 0.83em 0;
+  }
+  @media (max-width: 760px) {
+    .display {
+      font-size: 76px;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 550px) {
+    .display {
+      font-size: 60px;
+    }
+  }
+}

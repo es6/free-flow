@@ -5,6 +5,7 @@ import { PlaybackDetails } from './PlaybackDetails'
 import { TitleScreen } from './TitleScreen'
 import { useBookmark } from './useBookmark'
 import { usePlayback } from './usePlayback'
+import { Button } from './ui/Button'
 import styles from './App.module.css'
 
 export function App() {
@@ -23,9 +24,9 @@ export function App() {
         {playback.phase === 'idle' ? (
           <Brand />
         ) : (
-          <button className={styles.back} onClick={returnToTitle}>
+          <Button variant="text" className={styles.back} onClick={returnToTitle}>
             <ArrowLeft size={21} /> Umbra
-          </button>
+          </Button>
         )}
         <PlaybackDetails playback={playback} />
       </header>

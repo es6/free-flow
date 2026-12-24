@@ -40,7 +40,9 @@ Keep controls local and playback ticks out of application-wide state. Store navi
 
 Revisit Redux Toolkit if independent screens need to coordinate frequent client-side changes, such as editing the same queue from a mini-player and a queue manager with undo. Try a feature reducer first if the only issue is complex transitions within one feature.
 
-**Next frontend steps.** Establish shared typography, color and focus tokens with the first reusable buttons and headings on the title and error screens. Follow with playback instrumentation, controlled startup and interruption tests, then bounded recovery on the same timeline. Keep custom transport controls for a separate accessibility and design review.
+**Shared UI.** The title, playback details and retry screens use the same button and heading components. CSS custom properties define shared colors, typography, focus treatment and control sizes. Keep layout and artwork in the screen’s CSS Module. Choose the heading level for the document outline and its appearance separately. Ordinary buttons default to `type="button"`. The close control explicitly submits the native dialog form so the browser can restore focus to its opener.
+
+**Next frontend steps.** Add playback instrumentation, controlled startup and interruption tests, then bounded recovery on the same timeline. Keep custom transport controls for a separate accessibility and design review.
 
 ### Backend and repository are separate decisions
 

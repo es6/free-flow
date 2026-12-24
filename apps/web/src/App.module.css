@@ -1,36 +1,5 @@
-:global(*) {
-  box-sizing: border-box;
-}
-:global(body) {
-  color: #fffaf3;
-  font:
-    16px/1.45 'Segoe UI',
-    sans-serif;
-  color-scheme: dark;
-}
-:global(button) {
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  display: inline-flex;
-  gap: 0.65rem;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  font-weight: 600;
-  transition:
-    background 0.16s,
-    color 0.16s;
-}
-:global(button:focus-visible) {
-  outline: 3px solid #ffa975;
-  outline-offset: 5px;
-}
 .page {
   --edge: clamp(24px, 6vw, 110px);
-  --accent: #ffb07b;
   min-height: 100svh;
   position: relative;
   isolation: isolate;
@@ -62,23 +31,14 @@
 }
 .brand svg,
 .kicker {
-  color: var(--accent);
+  color: var(--color-accent);
 }
-.details,
-.secondary {
-  border: 1px solid #ffffff32;
-  background: #ffffff0a;
-  border-radius: 30px;
+.details {
+  min-height: var(--control-size);
   padding: 0 18px;
-  font-size: 14px;
-  backdrop-filter: blur(14px);
-}
-.details:hover,
-.secondary:hover {
-  background: #ffffff24;
+  font-size: var(--text-label);
 }
 .back {
-  padding: 0;
   font-size: 18px;
 }
 .intro {
@@ -91,17 +51,10 @@
   font-weight: 650;
   letter-spacing: 0.25em;
 }
-.intro h1 {
-  font:
-    400 clamp(84px, 10vw, 174px)/1.1 Georgia,
-    serif;
-  letter-spacing: -0.07em;
-  margin: 0.04em 0 0.1em -0.032em;
-}
 .meta {
   gap: 12px;
   color: #f9ebe1d9;
-  font-size: 15px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 .meta b {
@@ -122,24 +75,6 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.play,
-.secondary {
-  padding: 0 24px;
-  min-height: 50px;
-  border-radius: 30px;
-  font-size: 16px;
-}
-.play {
-  background: #fff8ef;
-  color: #100e0c;
-  padding-inline: 34px;
-}
-.play:hover {
-  background: var(--accent);
-}
-.secondary[aria-pressed='false'] {
-  color: #c7c1bc;
-}
 .chapters {
   display: flex;
   border-top: 1px solid #ffffff33;
@@ -147,14 +82,9 @@
   gap: clamp(40px, 9vw, 180px);
 }
 .chapters button {
-  padding: 0;
   text-align: left;
   justify-content: flex-start;
   gap: 16px;
-}
-.chapters button:hover,
-.back:hover {
-  color: var(--accent);
 }
 .chapters time {
   display: block;
@@ -196,13 +126,9 @@
   float: right;
   margin: -8px;
 }
-.panel h2 {
-  margin: 0;
-  font-size: 21px;
-}
 .panel p,
 .panel dt {
-  font-size: 15px;
+  font-size: var(--text-small);
   color: #ccc3bd;
 }
 .panel dl {
@@ -210,7 +136,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 12px;
-  font-size: 15px;
+  font-size: var(--text-small);
 }
 .panel dd {
   text-align: right;
@@ -244,7 +170,7 @@
 }
 @media (max-width: 760px) {
   .details {
-    width: 44px;
+    width: var(--control-size);
     padding: 0;
   }
   .details span {
@@ -260,16 +186,8 @@
     padding: 35svh 0 32px;
     align-self: end;
   }
-  .intro h1 {
-    font-size: 76px;
-  }
   .intro p {
     margin: 14px 0 24px;
-  }
-  .play,
-  .secondary {
-    font-size: 15px;
-    padding-inline: 16px;
   }
   .actions {
     gap: 8px;
@@ -283,7 +201,7 @@
     flex-direction: column;
     text-align: center;
     gap: 8px;
-    font-size: 14px;
+    font-size: var(--text-label);
   }
   .orbit {
     width: 26px;
@@ -299,9 +217,6 @@
   .intro {
     padding: 12px 0;
   }
-  .intro h1 {
-    font-size: 60px;
-  }
   .intro p {
     display: none;
   }
@@ -313,10 +228,5 @@
   }
   .chapters button {
     flex-direction: row;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :global(button) {
-    transition: none;
   }
 }
