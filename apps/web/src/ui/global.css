@@ -1,0 +1,28 @@
+/* Unlayered screen styles take precedence over these shared defaults. */
+@layer base, components;
+
+@layer base {
+  :root {
+    --font-body: 'Segoe UI', sans-serif;
+    --font-display: Georgia, serif;
+    --text-body: 1rem;
+    --text-small: 0.9375rem;
+    --text-label: 0.875rem;
+    --color-text: #fffaf3;
+    --color-accent: #ffb07b;
+    --focus-ring: 3px solid #ffa975;
+    --focus-offset: 5px;
+    --control-size: 44px;
+    --control-size-large: 50px;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    color: var(--color-text);
+    font: var(--text-body)/1.45 var(--font-body);
+    color-scheme: dark;
+  }
+}

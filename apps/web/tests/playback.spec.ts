@@ -32,6 +32,27 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
+test('mobile details controls support keyboard navigation and touch', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Umbra' })).toBeVisible()
+  const details = page.getByRole('button', { name: 'Playback details' })
+  await expect(details).toBeVisible()
+  expect(await details.boundingBox()).toMatchObject({ width: 44, height: 44 })
+  await details.press('Enter')
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { level: 2, name: 'Playback details' })).toBeVisible()
+  const close = dialog.getByRole('button', { name: 'Close details' })
+  await expect(close).toBeFocused()
+  const target = await close.boundingBox()
+  expect(target?.width).toBeGreaterThanOrEqual(44)
+  expect(target?.height).toBeGreaterThanOrEqual(44)
+
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(details).toBeFocused()
+})
+
 test('a bogus 200 response falls back to playable video with timed English captions', async ({
   page,
 }) => {
@@ -103,7 +124,10 @@ test('an invalid playback plan can be retried against the real API', async ({ pa
     { times: 1 },
   )
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('Could not load playback options')
+  const alert = page.getByRole('alert')
+  await expect(alert.getByRole('heading', { level: 2 })).toContainText(
+    'Could not load playback options',
+  )
   await expect(page.locator('video')).toHaveCount(0)
   await page.getByRole('button', { name: 'Try again' }).click()
   await expectPlaying(page)

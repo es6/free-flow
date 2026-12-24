@@ -1,4 +1,6 @@
 import { Captions, Play, RotateCcw } from 'lucide-react'
+import { Button, IconButton } from './ui/Button'
+import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
 const chapters = [
@@ -32,44 +34,47 @@ export function TitleScreen({
     <>
       <section className={styles.intro}>
         <div className={styles.kicker}>Short film</div>
-        <h1>Umbra</h1>
+        <Heading as="h1" variant="display">
+          Umbra
+        </Heading>
         <div className={styles.meta}>
           24 sec <span>·</span> Silent <b>HD</b>{' '}
           <Captions size={24} aria-label="Closed captions available" />
         </div>
         <p>Watch the Moon eclipse the Sun, from first contact to the return of light.</p>
         <div className={styles.actions}>
-          <button
-            autoFocus={restoreFocus}
-            className={styles.play}
-            onClick={() => onPlay(resumeSeconds)}
-          >
+          <Button variant="primary" autoFocus={restoreFocus} onClick={() => onPlay(resumeSeconds)}>
             <Play size={18} fill="currentColor" />{' '}
             {resumeSeconds ? 'Resume ' + formatTime(resumeSeconds) : 'Play'}
-          </button>
+          </Button>
           {resumeSeconds > 0 && (
-            <button
-              className={styles.secondary}
-              onClick={() => onPlay(0)}
+            <IconButton
+              variant="secondary"
               aria-label="Play from beginning"
-            >
-              <RotateCcw size={19} />
-            </button>
+              icon={RotateCcw}
+              iconSize={19}
+              onClick={() => onPlay(0)}
+            />
           )}
-          <button className={styles.secondary} aria-pressed={captions} onClick={onToggleCaptions}>
+          <Button variant="secondary" aria-pressed={captions} onClick={onToggleCaptions}>
             <Captions size={21} /> {captions ? 'English' : 'Off'}
-          </button>
+          </Button>
         </div>
       </section>
       <nav className={styles.chapters} aria-label="Chapters">
         {chapters.map(({ name, seconds }) => (
-          <button key={seconds} onClick={() => onPlay(seconds)} aria-label={'Play ' + name}>
+          <Button
+            key={seconds}
+            variant="text"
+            onClick={() => onPlay(seconds)}
+            aria-label={'Play ' + name}
+          >
             <span className={styles.orbit} aria-hidden="true" />
             <span>
               <time>{formatTime(seconds)}</time>
               {name}
             </span>
-          </button>
+          </Button>
         ))}
       </nav>
     </>

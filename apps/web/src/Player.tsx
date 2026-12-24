@@ -1,6 +1,8 @@
 import { useState, type Dispatch } from 'react'
 import type { PlaybackPlan } from './playbackPlan'
 import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
+import { Button } from './ui/Button'
+import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
 type Props = {
@@ -36,10 +38,12 @@ function PlaybackError({ message, onRetry }: { message: string; onRetry: () => v
   return (
     <section className={styles.viewer} aria-label="Video player">
       <div role="alert">
-        <h2>{message}</h2>
-        <button className={styles.play} onClick={onRetry}>
+        <Heading as="h2" variant="message">
+          {message}
+        </Heading>
+        <Button variant="primary" onClick={onRetry}>
           Try again
-        </button>
+        </Button>
       </div>
     </section>
   )

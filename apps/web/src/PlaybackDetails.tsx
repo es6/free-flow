@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { Activity, X } from 'lucide-react'
 import type { PlaybackState, Source } from './playbackState'
+import { Button, IconButton } from './ui/Button'
+import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
 type Delivery = Exclude<PlaybackState['phase'], 'selected'> | Source
@@ -20,21 +22,22 @@ export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
   const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (
     <>
-      <button
+      <Button
+        variant="secondary"
         className={styles.details}
         aria-label="Playback details"
         onClick={() => details.current?.showModal()}
       >
         <Activity size={18} /> <span>Playback details</span>
-      </button>
+      </Button>
 
       <dialog ref={details} className={styles.panel} aria-label="Playback details">
         <form method="dialog">
-          <button aria-label="Close details">
-            <X />
-          </button>
+          <IconButton type="submit" aria-label="Close details" icon={X} />
         </form>
-        <h2>Playback details</h2>
+        <Heading as="h2" variant="panel">
+          Playback details
+        </Heading>
         <p>
           This local preview deliberately tries a broken source first. The browser can switch to a
           second copy of the same clip.
