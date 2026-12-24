@@ -7,6 +7,9 @@ playwright-report/
 .env
 .env.*
 !.env.example
+/.local/
+/DESKTOP.md
+/TRIALS.csv
 *.mp4
 *.mkv
 *.webm

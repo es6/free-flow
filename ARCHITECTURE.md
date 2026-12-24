@@ -1,10 +1,10 @@
 # Free Flow · Architecture proposal for 1.0
 
-**Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Free Flow application with selective Jellyfin reuse. One backend process on the existing Windows desktop supervises FFmpeg child processes. Keep temporary video on E: with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
+**Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Free Flow application with selective Jellyfin reuse. One backend process on the host supervises FFmpeg child processes. Keep temporary video in a bounded working directory with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
 
-**Backend decision.** The [local web preview](README.md) requests a playback plan from an Axum and Tokio service in `apps/server`. Vite serves generated media. Progress stays in browser storage until we implement authenticated profiles and PostgreSQL with SQLx. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [desktop measurements](DESKTOP.md).
+**Backend decision.** The [local web preview](README.md) requests a playback plan from an Axum and Tokio service in `apps/server`. Vite serves generated media. Progress stays in browser storage until we implement authenticated profiles and PostgreSQL with SQLx. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [test methodology](RESEARCH.md).
 
-The first milestone is a complete viewing session on the user's actual desktop and a second browser. A beautiful catalog with an unreliable Play button fails that milestone.
+The first milestone is a complete viewing session across two browsers, including synchronized captions and resume.
 
 ## Why this stack
 
@@ -58,7 +58,7 @@ One proposed repository lets one change update an API response, generated client
 
 Even 50 simultaneous viewers sending a progress update every 15 seconds would average about 3.3 such writes per second. Updates can arrive in bursts. This estimate says little about actual video capacity. [SQLite](https://sqlite.org/whentouse.html) is credible here. PostgreSQL wins for this plan because learning concurrent SQL, migrations and recovery is an explicit goal.
 
-[PostgreSQL is free to self-host](https://www.postgresql.org/about/licence/). It adds a service to start and patch, database roles, credentials, a connection pool, local test setup, [backups](https://www.postgresql.org/docs/current/app-pgdump.html), restore drills and [major upgrades](https://www.postgresql.org/docs/current/upgrading.html). Keep it local and outside OneDrive, with a limited runtime role. Keep transactions short. Never hold a pool connection for an entire stream. Never put video bytes in SQL. If the database is unavailable, fail closed on new protected requests and show a clear retry state.
+[PostgreSQL is free to self-host](https://www.postgresql.org/about/licence/). It adds a service to start and patch, database roles, credentials, a connection pool, local test setup, [backups](https://www.postgresql.org/docs/current/app-pgdump.html), restore drills and [major upgrades](https://www.postgresql.org/docs/current/upgrading.html). Keep it local and outside synced folders, with a limited runtime role. Keep transactions short. Never hold a pool connection for an entire stream. Never put video bytes in SQL. If the database is unavailable, fail closed on new protected requests and show a clear retry state.
 
 | Data | Identity and invariant |
 |---|---|
@@ -96,12 +96,12 @@ Free Flow API
    ├── Accounts, catalog, watchlists, progress ── PostgreSQL
    ├── Playback coordinator ── source adapters ── permitted media
    ├── Caption matching ── timing checks ── verified cue files
-   └── Bounded media jobs ── FFmpeg / NVENC ── temporary segments on E:
+   └── Bounded media jobs ── FFmpeg / NVENC ── temporary segments
 ~~~
 
 Free Flow owns identity, title mapping, timing evidence, progress and the choice of playback route. A source adapter can supply candidates without controlling the UI. Start with controlled fixtures, then one permitted real integration. No arbitrary URL entry, embedded third-party sites, advertising scripts, popups or provider credentials in the client.
 
-**Jellyfin and Gelato.** [Gelato](https://github.com/lostb1t/Gelato) bridges AIOStreams into a Jellyfin library. A custom web app that resolves candidates itself does not require that import step. AIOStreams also offers a [Jellyfin-compatible direct-play path](https://github.com/Viren070/AIOStreams/blob/main/packages/docs/content/docs/apps/jellyfin.mdx) with no server transcoding. Keep Jellyfin available as an integration if a native TV client or existing delivery feature wins a real device test. Use Gelato only if that route needs its catalog bridge. A separate TV backend introduces another login, playback history and subtitle behavior to reconcile. Do not keep two authoritative progress stores.
+**Optional Jellyfin integration.** Test native TV support and delivery features before introducing a second backend. A separate service adds another login, playback history and subtitle behavior to reconcile. Keep one authoritative progress store.
 
 Optional components mean a provider outage must leave sign-in, history, lists and other independent sources usable. A missing dependency can still prevent playback of a particular title. Avoid writing a Jellyfin-compatible server just to preserve that option.
 
@@ -139,7 +139,7 @@ Measure startup from Play until the first presented frame with confirmed playbac
 
 ### Evidence from the local check
 
-Run `node experiments/playback-check.mjs` from the project root with the existing ShareX FFmpeg, or pass a compatible executable's path. This creates an eight-second synthetic clip with H.264 video and AAC audio, serves it over loopback and cleans up. Each decode requires output from both streams. No internet or provider accounts are needed.
+Run `node experiments/playback-check.mjs` from the project root, passing the path to a compatible FFmpeg executable as the first argument. This creates an eight-second synthetic clip with H.264 video and AAC audio, serves it over loopback and cleans up. Each decode requires output from both streams. No internet or provider accounts are needed.
 
 | Input | HTTP HEAD | Decode near start | Decode after seeking to 6 s |
 |---|---:|---|---|
@@ -162,7 +162,7 @@ These are observed results from the experiment. Even two successful samples say 
 
 ## Scope, cost and delivery
 
-**Temporary storage only.** Use an application-owned working directory under E:\FreeFlow, outside OneDrive. Start with 100 GB total temporary video across conversions and cache, with at least 250 GB free on the drive. These are proposed ceilings, not preallocated space. Track reservations before writing, enforce actual byte limits, stop admission on pressure and clean up on completion, cancellation, expiry and restart. Never evict active jobs or touch unrelated files. Keep logs, backups, settings and caption evidence separate. Increase the budget only if measured rebuffering or startup improves.
+**Temporary storage only.** Use an application-owned working directory outside synced folders. Set a byte limit and minimum free space for each deployment. Track reservations before writing, enforce actual byte limits, stop admission on pressure and clean up on completion, cancellation, expiry and restart. Never evict active jobs or touch unrelated files. Keep logs, backups, settings and caption evidence separate. Increase the budget only if measured rebuffering or startup improves.
 
 **Interface.** Use familiar streaming interactions and original branding. Prioritize a responsive home page, predictable Back behavior, keyboard and remote focus, reduced motion, touch targets, clear loading and error states, persistent controls for captions and audio, and a countdown with Cancel before the next episode. No autoplaying audio, focus traps or unexpected new tabs. For 1.0 use Continue Watching, My List and a simple “More like this” row based on shared genres and exclusions for completed titles. Leave advanced personalization, shared social features and watch parties for later.
 
@@ -175,4 +175,4 @@ These are observed results from the experiment. Even two successful samples say 
 
 **Tooling readiness.** The Windows preview was tested with Rust 1.100.1, the Visual Studio 2022 linker and Node 24. Both applications have lockfiles. See the [run instructions](README.md). PostgreSQL setup is a separate step.
 
-[Review workflow, proposed file tree and tests](CONTRIBUTING.md) · [Desktop benchmarks](DESKTOP.md) · [Earlier alternatives](RESEARCH.md)
+[Review workflow, proposed file tree and tests](CONTRIBUTING.md) · [Playback experiments](RESEARCH.md)

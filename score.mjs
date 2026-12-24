@@ -1,5 +1,5 @@
 // Node 18+. Reads a private CSV locally. No network or package dependencies.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -32,7 +32,7 @@ function parseCsv(text) {
   return rows
 }
 
-export function score(text, baseline = 'Torrentio') {
+export const score = (text, baseline) => {
   const rows = parseCsv(text)
   if (rows.shift()?.join(',') !== columns.join(',')) throw Error('Use the TRIALS.csv header and column order')
   const sources = new Map()
@@ -41,6 +41,7 @@ export function score(text, baseline = 'Torrentio') {
     if (row.length !== columns.length) invalid('Expected ' + columns.length + ' fields')
     const [id, , run, client, source, outcome, seconds, , , , , failure] = row
     if (!id || !run || !client || !source) invalid('Missing case_id, run, client or source')
+    baseline ??= source
     const key = JSON.stringify([id, run, client])
     if (!sources.has(source)) sources.set(source, new Map())
     const data = sources.get(source)
@@ -84,9 +85,11 @@ export function score(text, baseline = 'Torrentio') {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    const [file = 'TRIALS.csv', baseline = 'Torrentio'] = process.argv.slice(2)
+    const defaultFile = existsSync('TRIALS.csv') ? 'TRIALS.csv' : 'TRIALS.example.csv'
+    const [file = defaultFile, baseline] = process.argv.slice(2)
     const { summary, failures } = score(readFileSync(file, 'utf8'), baseline)
-    console.log('Paired gains and losses against ' + baseline + ' (same case, run and client)')
+    const referenceName = baseline ?? summary[0].source
+    console.log('Paired gains and losses against ' + referenceName + ' (same case, run and client)')
     console.table(summary)
     if (failures.length) console.table(failures)
     if (summary.some(r => r.timedPasses < 20)) console.log('Fewer than 20 timed passes for at least one source. Treat tail latency as preliminary.')
