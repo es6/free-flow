@@ -34,9 +34,13 @@ A concrete Rust lesson is cancellation. When the user leaves a title, dropping t
 
 Keep the HTML video element as the authority for position, buffering, playback rate and timed cues. The preview uses its native controls. Build the branded timeline, chapter navigation, caption and audio menus around that same element. Keep native controls available until keyboard, touch, focus, fullscreen and caption behavior work on the target devices.
 
-Start with React state. Keep controls local and lift shared decisions to their nearest common parent. The player and its details dialog share one delivery status. Keep playback ticks out of application-wide state. Store navigable filters in the URL. Once the API exists, let a query cache own fetched data and let PostgreSQL own durable profile progress.
+The player and details dialog share a local reducer. Play and Retry start a fresh attempt. Back cancels the lookup, returns delivery to idle and restores title focus. Reject results from older attempts even if both lookups are in the same phase. Metadata identifies a selected source. Verify actual playback separately with advancing media time. A failed source candidate during selection and a fatal error on the video after selection require different handling.
+
+Keep controls local and playback ticks out of application-wide state. Store navigable filters in the URL. As the catalog grows, let a query cache own reusable server data and PostgreSQL own durable profile progress.
 
 Revisit Redux Toolkit if independent screens need to coordinate frequent client-side changes, such as editing the same queue from a mini-player and a queue manager with undo. Try a feature reducer first if the only issue is complex transitions within one feature.
+
+**Next frontend steps.** Establish shared typography, color and focus tokens with the first reusable buttons and headings on the title and error screens. Follow with playback instrumentation, controlled startup and interruption tests, then bounded recovery on the same timeline. Keep custom transport controls for a separate accessibility and design review.
 
 ### Backend and repository are separate decisions
 

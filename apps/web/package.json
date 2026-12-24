@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.18.0 || >=24"
   },
   "scripts": {
     "dev": "vite",
     "format": "prettier --write src tests",
     "format:check": "prettier --check src tests",
+    "lint": "eslint src tests --max-warnings 0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test"
@@ -16,14 +17,17 @@
   "dependencies": {
     "lucide-react": "1.96.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@typescript-eslint/parser": "8.77.0",
     "@vitejs/plugin-react": "6.4.0",
+    "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "vite": "8.4.5"

@@ -1,19 +1,23 @@
 import { useRef } from 'react'
 import { Activity, X } from 'lucide-react'
-import type { Delivery } from './Player'
+import type { PlaybackState, Source } from './playbackState'
 import styles from './App.module.css'
+
+type Delivery = Exclude<PlaybackState['phase'], 'selected'> | Source
 
 const labels: Record<Delivery, string> = {
   idle: 'Waiting for playback',
-  checking: 'Checking sources…',
+  resolving: 'Checking sources…',
+  starting: 'Checking sources…',
   'plan-error': 'Playback options unavailable',
   primary: 'Primary selected',
   backup: 'Backup selected',
-  failed: 'Both sources failed',
+  'source-error': 'Both sources failed',
 }
 
-export function PlaybackDetails({ delivery }: { delivery: Delivery }) {
+export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
   const details = useRef<HTMLDialogElement>(null)
+  const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (
     <>
       <button

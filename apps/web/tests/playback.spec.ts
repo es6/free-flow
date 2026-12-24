@@ -10,6 +10,24 @@ async function expectPlaying(page: Page, after = 0) {
     .toBeGreaterThan(after)
 }
 
+async function expectCue(page: Page, time: number, text: string) {
+  const player = page.locator('video')
+  await player.evaluate((video: HTMLVideoElement, target) => {
+    video.currentTime = target
+  }, time)
+  await expect
+    .poll(() =>
+      player.evaluate((video: HTMLVideoElement) => {
+        const track = video.textTracks[0]
+        if (track?.mode !== 'showing' || track.language !== 'en') {
+          return null
+        }
+        return (track.activeCues?.[0] as VTTCue | undefined)?.text
+      }),
+    )
+    .toBe(text)
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
@@ -28,23 +46,11 @@ test('a bogus 200 response falls back to playable video with timed English capti
 
   // Pause before seeking so the timing assertions don't depend on CI speed.
   await player.evaluate((video: HTMLVideoElement) => video.pause())
-  for (const [time, text] of [
-    [12, 'Totality.'],
-    [8, 'Sunlight narrows to a crescent.'],
-  ] as const) {
-    await player.evaluate((video: HTMLVideoElement, target) => {
-      video.currentTime = target
-    }, time)
-    await expect
-      .poll(() =>
-        player.evaluate((video: HTMLVideoElement) => {
-          const track = video.textTracks[0]
-          if (track?.mode !== 'showing' || track.language !== 'en') return null
-          return (track.activeCues?.[0] as VTTCue | undefined)?.text
-        }),
-      )
-      .toBe(text)
-  }
+  await expectCue(page, 12, 'Totality.')
+  await expectCue(page, 8, 'Sunlight narrows to a crescent.')
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Backup selected')
+  await expect(player).toHaveJSProperty('paused', true)
 })
 
 test('a chapter can be resumed after reload and completion clears the bookmark', async ({
@@ -67,18 +73,18 @@ test('a chapter can be resumed after reload and completion clears the bookmark',
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })
 
-test('when both sources fail the viewer can retry without refreshing', async ({ page }) => {
+test('retry starts at the requested chapter after both sources fail', async ({ page }) => {
   const details = page.getByRole('button', { name: 'Playback details' })
   const dialog = page.getByRole('dialog')
   await page.route('**/fixture/backup.mp4', (route) => route.fulfill({ status: 503 }))
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Play Totality' }).click()
   await expect(page.getByRole('alert')).toContainText('Neither source could play')
   await details.click()
   await expect(dialog).toContainText('Both sources failed')
   await page.keyboard.press('Escape')
   await page.unroute('**/fixture/backup.mp4')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expectPlaying(page)
+  await expectPlaying(page, 12)
   await details.click()
   await expect(dialog).toContainText('Backup selected')
 })
@@ -120,4 +126,39 @@ test('keyboard users can opt out of captions and return to Play', async ({ page 
   expect(mode).toBe('disabled')
   await page.getByRole('button', { name: 'Umbra' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Resume/ })).toBeFocused()
+})
+
+test('Back cancels the pending lookup and restores focus before the next chapter', async ({
+  page,
+}) => {
+  const lookup = '**/api/playback/umbra'
+  // Leave only the first request unanswered. The next one reaches the real API.
+  await page.route(lookup, () => {}, { times: 1 })
+  const play = page.getByRole('button', { name: 'Play', exact: true })
+  const details = page.getByRole('button', { name: 'Playback details' })
+  const dialog = page.getByRole('dialog')
+
+  const pending = page.waitForRequest(lookup)
+  await play.click()
+  const first = await pending
+  // Require cancellation before the eight-second lookup deadline.
+  const cancelled = page.waitForEvent('requestfailed', {
+    predicate: (request) => request === first,
+    timeout: 4000,
+  })
+  await page.getByRole('button', { name: 'Umbra' }).click()
+  await cancelled
+  await expect(play).toBeFocused()
+  await details.click()
+  await expect(dialog).toContainText('Waiting for playback')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Play Totality' }).click()
+  await expectPlaying(page, 12)
+  const player = page.locator('video')
+  await details.click()
+  await expect(dialog).toContainText('Backup selected')
+  await page.keyboard.press('Escape')
+  await player.evaluate((video: HTMLVideoElement) => video.pause())
+  await expectCue(page, 12, 'Totality.')
 })

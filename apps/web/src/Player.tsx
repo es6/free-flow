@@ -1,74 +1,71 @@
-import { useEffect, useState } from 'react'
-import { getPlaybackPlan, type PlaybackPlan } from './playbackPlan'
+import { useState, type Dispatch } from 'react'
+import type { PlaybackPlan } from './playbackPlan'
+import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
 import styles from './App.module.css'
 
-export type Delivery = 'idle' | 'checking' | 'primary' | 'backup' | 'plan-error' | 'failed'
-
 type Props = {
-  startSeconds: number
+  state: ActivePlayback
   captions: boolean
-  delivery: Delivery
-  onDelivery: (status: Delivery) => void
+  report: Dispatch<SourceReport>
+  onRetry: () => void
   onProgress: (seconds: number) => void
 }
 
-export function Player({ startSeconds, captions, delivery, onDelivery, onProgress }: Props) {
-  const [captionError, setCaptionError] = useState(false)
-  const [plan, setPlan] = useState<PlaybackPlan | null>(null)
-
-  useEffect(() => {
-    if (delivery !== 'checking') return
-    const controller = new AbortController()
-    getPlaybackPlan('umbra', controller.signal).then(
-      (result) => {
-        if (!controller.signal.aborted) setPlan(result)
-      },
-      () => {
-        if (!controller.signal.aborted) onDelivery('plan-error')
-      },
-    )
-    return () => controller.abort()
-  }, [delivery, onDelivery])
-
-  function retry() {
-    setPlan(null)
-    setCaptionError(false)
-    onDelivery('checking')
+export function Player({ state, onRetry, ...videoProps }: Props) {
+  switch (state.phase) {
+    case 'resolving':
+      return (
+        <section className={styles.viewer} role="status">
+          Loading playback options…
+        </section>
+      )
+    case 'plan-error':
+      return <PlaybackError message="Could not load playback options." onRetry={onRetry} />
+    case 'source-error':
+      return <PlaybackError message="Neither source could play." onRetry={onRetry} />
+    // One element for both phases, so selecting a source does not remount the video.
+    case 'starting':
+    case 'selected':
+      return <Video {...videoProps} {...state} />
+    default:
+      return assertNever(state)
   }
+}
+
+function PlaybackError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <section className={styles.viewer} aria-label="Video player">
+      <div role="alert">
+        <h2>{message}</h2>
+        <button className={styles.play} onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    </section>
+  )
+}
+
+type VideoProps = Pick<Props, 'captions' | 'report' | 'onProgress'> & {
+  attempt: number
+  startSeconds: number
+  plan: PlaybackPlan
+}
+
+function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
+  const [captionError, setCaptionError] = useState(false)
 
   function selectSource(video: HTMLVideoElement, backup: string) {
     video.currentTime = startSeconds
-    onDelivery(video.currentSrc.endsWith(backup) ? 'backup' : 'primary')
+    const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
+    report({ type: 'source-selected', attempt, source })
   }
 
   function recordProgress(video: HTMLVideoElement) {
-    if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) return
+    if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
+      return
+    }
     onProgress(video.ended ? 0 : video.currentTime)
   }
-
-  if (delivery === 'failed' || delivery === 'plan-error') {
-    return (
-      <section className={styles.viewer} aria-label="Video player">
-        <div role="alert">
-          <h2>
-            {delivery === 'plan-error'
-              ? 'Could not load playback options.'
-              : 'Neither source could play.'}
-          </h2>
-          <button className={styles.play} onClick={retry}>
-            Try again
-          </button>
-        </div>
-      </section>
-    )
-  }
-
-  if (!plan)
-    return (
-      <section className={styles.viewer} role="status">
-        Loading playback options…
-      </section>
-    )
 
   return (
     <section className={styles.viewer} aria-label="Video player">
@@ -80,14 +77,20 @@ export function Player({ startSeconds, captions, delivery, onDelivery, onProgres
         muted
         onErrorCapture={(event) => {
           // Track errors do not bubble. Losing the caption file still leaves playable video.
-          if (event.target instanceof HTMLTrackElement) setCaptionError(true)
+          if (event.target instanceof HTMLTrackElement) {
+            setCaptionError(true)
+          }
         }}
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
         onTimeUpdate={(event) => recordProgress(event.currentTarget)}
         onEnded={() => onProgress(0)}
       >
         <source src={plan.primary} type="video/mp4" />
-        <source src={plan.backup} type="video/mp4" onError={() => onDelivery('failed')} />
+        <source
+          src={plan.backup}
+          type="video/mp4"
+          onError={() => report({ type: 'source-failed', attempt })}
+        />
         <track
           kind="captions"
           label="English"

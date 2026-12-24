@@ -1,54 +1,49 @@
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { Player, type Delivery } from './Player'
+import { Player } from './Player'
 import { PlaybackDetails } from './PlaybackDetails'
 import { TitleScreen } from './TitleScreen'
 import { useBookmark } from './useBookmark'
+import { usePlayback } from './usePlayback'
 import styles from './App.module.css'
 
 export function App() {
-  const [startSeconds, setStartSeconds] = useState<number | null>(null)
+  const { playback, play, retry, back, report } = usePlayback()
   const [captions, setCaptions] = useState(true)
-  const [delivery, setDelivery] = useState<Delivery>('idle')
   const bookmark = useBookmark('free-flow:umbra:v1:seconds', 24)
-
-  function play(seconds: number) {
-    setDelivery('checking')
-    setStartSeconds(seconds)
-  }
 
   function returnToTitle() {
     bookmark.refresh()
-    setStartSeconds(null)
+    back()
   }
 
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        {startSeconds === null ? (
+        {playback.phase === 'idle' ? (
           <Brand />
         ) : (
           <button className={styles.back} onClick={returnToTitle}>
             <ArrowLeft size={21} /> Umbra
           </button>
         )}
-        <PlaybackDetails delivery={delivery} />
+        <PlaybackDetails playback={playback} />
       </header>
 
-      {startSeconds === null ? (
+      {playback.phase === 'idle' ? (
         <TitleScreen
           resumeSeconds={bookmark.resumeSeconds}
-          restoreFocus={delivery !== 'idle'}
+          restoreFocus={playback.restoreFocus}
           captions={captions}
           onToggleCaptions={() => setCaptions(!captions)}
           onPlay={play}
         />
       ) : (
         <Player
-          startSeconds={startSeconds}
+          state={playback}
           captions={captions}
-          delivery={delivery}
-          onDelivery={setDelivery}
+          report={report}
+          onRetry={retry}
           onProgress={bookmark.save}
         />
       )}

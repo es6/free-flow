@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('dev', 'build', 'test', 'preview', 'format', 'format:check', 'api', 'setup', 'check', 'rust-check')]
+    [ValidateSet('dev', 'build', 'test', 'preview', 'format', 'format:check', 'lint', 'api', 'setup', 'check', 'rust-check')]
     [string]$Task = 'dev'
 )
 
@@ -31,9 +31,12 @@ $candidates = @(Get-Command node.exe -All -ErrorAction SilentlyContinue | Select
 # T3 launched from the Start menu may only inherit the older system Node.
 $candidates += Join-Path $HOME '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe'
 $runtime = $candidates | Where-Object {
-    (Test-Path -LiteralPath $_) -and [version](& $_ -p 'process.versions.node') -ge [version]'22.12.0'
+    if (Test-Path -LiteralPath $_) {
+        $version = [version](& $_ -p 'process.versions.node')
+        ($version.Major -eq 22 -and $version.Minor -ge 18) -or $version.Major -ge 24
+    }
 } | Select-Object -First 1
-if (-not $runtime) { throw 'Use Node 24 or a compatible Node release from 22.12 onward.' }
+if (-not $runtime) { throw 'Use Node 24 or newer, or Node 22.18+ on the 22.x line.' }
 
 $originalPath = $env:Path
 Push-Location -LiteralPath (Join-Path $PSScriptRoot 'apps/web')
@@ -49,7 +52,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Web setup failed.' }
         return
     }
-    $steps = if ($Task -eq 'check') { 'format:check', 'build' } else { $Task }
+    $steps = if ($Task -eq 'check') { 'format:check', 'lint', 'build' } else { $Task }
     foreach ($step in $steps) {
         & $runtime $npm run $step
         if ($LASTEXITCODE -ne 0) { throw "Web task $step failed." }
