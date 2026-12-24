@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import styles from './Button.module.css'
 
-type ButtonProps = ComponentProps<'button'> & {
+interface ButtonProps extends ComponentProps<'button'> {
   variant?: 'primary' | 'secondary' | 'text'
 }
 
@@ -11,7 +11,7 @@ export function Button({ variant = 'text', type = 'button', className, ...props 
   return <button {...props} type={type} className={classes} />
 }
 
-type IconButtonProps = Omit<ButtonProps, 'children'> & {
+interface IconButtonProps extends Omit<ButtonProps, 'children'> {
   'aria-label': string
   icon: LucideIcon
   iconSize?: number
