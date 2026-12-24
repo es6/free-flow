@@ -10,6 +10,7 @@ export type ActivePlayback = Attempt &
     | { phase: 'starting'; plan: PlaybackPlan }
     // Metadata loaded from this source. It does not mean that frames are advancing.
     | { phase: 'selected'; plan: PlaybackPlan; source: Source }
+    | { phase: 'interrupted'; source: Source }
     | { phase: 'plan-error' }
     | { phase: 'source-error' }
   )
@@ -21,6 +22,7 @@ export type PlaybackState =
 export type SourceReport =
   | { type: 'source-selected'; attempt: number; source: Source }
   | { type: 'source-failed'; attempt: number }
+  | { type: 'video-error'; attempt: number; atMs: number }
 
 export type PlaybackAction =
   | { type: 'load'; attempt: number; startSeconds: number }
@@ -68,6 +70,11 @@ export const playbackReducer = (state: PlaybackState, action: PlaybackAction): P
     case 'source-selected':
       if (state.phase === 'starting') {
         return { ...state, phase: 'selected', source: action.source }
+      }
+      return state
+    case 'video-error':
+      if (state.phase === 'selected') {
+        return { phase: 'interrupted', attempt, startSeconds, source: state.source }
       }
       return state
     case 'source-failed':

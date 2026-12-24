@@ -34,6 +34,62 @@ test('delivery resumes on the same source with the next English cue', async ({ p
   await expect.poll(() => currentEnglishCue(video)).toBe('Sunlight narrows to a crescent.')
 })
 
+test('failed delivery stops playback and preserves the resume point', async ({ page }) => {
+  const { video, stoppedAtSeconds, failDelivery, restoreDelivery } = await playUntilBuffering(page)
+  const source = await video.evaluate((player: HTMLVideoElement) => player.currentSrc)
+  const dialog = await openDetails(page)
+  await expect(dialog.getByText('1 wait · active')).toBeVisible()
+  const startup = dialog.getByText(/\d+ ms to first playing frame/)
+  const firstFrame = await startup.innerText()
+
+  await failDelivery()
+  const delivery = dialog.getByText('Backup selected (playback interrupted)')
+  await expect(delivery).toHaveAttribute('aria-live', 'polite')
+  await expect(startup).toHaveText(firstFrame)
+  await expect(dialog.getByText('1 wait', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('alert')).toContainText('Playback interrupted')
+  await page.getByRole('button', { name: 'Back to title' }).press('Enter')
+  const resume = page.getByRole('button', { name: /^Resume/ })
+  await expect(resume).toBeFocused()
+  await restoreDelivery()
+  await resume.press('Enter')
+  await expectPlaybackPast(video, stoppedAtSeconds + 0.5)
+  await expect(video).toHaveJSProperty('currentSrc', source)
+  const resumedAt = await video.evaluate((player: HTMLVideoElement) => player.played.start(0))
+  expect(Math.abs(resumedAt - stoppedAtSeconds)).toBeLessThan(1)
+  await expect.poll(() => currentEnglishCue(video)).toBe('Sunlight narrows to a crescent.')
+})
+
+test('a failed seek keeps the requested position for Resume', async ({ page }) => {
+  const { video, failDelivery, restoreDelivery } = await playUntilBuffering(page)
+  await video.evaluate((player: HTMLVideoElement) => {
+    player.currentTime = 13
+  })
+  await failDelivery()
+  await page.getByRole('button', { name: 'Back to title' }).click()
+  const resume = page.getByRole('button', { name: 'Resume 0:13' })
+  await expect(resume).toBeFocused()
+
+  await restoreDelivery()
+  await resume.click()
+  await expectPlaybackPast(video, 13.5)
+  await expect.poll(() => currentEnglishCue(video)).toBe('Light returns on the opposite edge.')
+})
+
+test('a fatal interruption is visible even without startup timing', async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback')
+  })
+  const { failDelivery } = await playUntilBuffering(page)
+  await failDelivery()
+  await expect(page.getByRole('alert')).toContainText('Playback interrupted')
+  const dialog = await openDetails(page)
+  await expect(dialog).toContainText('Measurement unavailable')
+  await expect(dialog).toContainText('Backup selected (playback interrupted)')
+})
+
 const openDetails = async (page: Page) => {
   await page.getByRole('button', { name: 'Playback details' }).click()
   return page.getByRole('dialog')
