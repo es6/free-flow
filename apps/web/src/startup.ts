@@ -40,13 +40,12 @@ function applyFrameReport(state: Session, report: FrameReport): Session {
     return state
   }
   const firstFrameMs = report.presentedAtMs - startup.startedAtMs
-  if (!Number.isFinite(firstFrameMs) || firstFrameMs < 0) {
+  if (firstFrameMs < 0) {
     return { playback, startup: { status: 'unavailable' } }
   }
   return { playback, startup: { status: 'started', source: playback.source, firstFrameMs } }
 }
 
-// Only accepted playback transitions can start or end a measurement.
 export function sessionReducer(state: Session, action: Action): Session {
   if (
     action.type === 'advanced' ||
@@ -63,9 +62,7 @@ export function sessionReducer(state: Session, action: Action): Session {
   if (action.type === 'load') {
     const { startedAtMs } = action
     const startup: Startup =
-      startedAtMs === null || !Number.isFinite(startedAtMs)
-        ? { status: 'unavailable' }
-        : { status: 'pending', startedAtMs }
+      startedAtMs !== null ? { status: 'pending', startedAtMs } : { status: 'unavailable' }
     return { playback, startup }
   }
 

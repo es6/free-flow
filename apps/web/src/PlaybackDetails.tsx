@@ -23,7 +23,9 @@ interface PlaybackDetailsProps {
   startup: Startup | null
 }
 
-const startupLabels: Record<Exclude<Startup['status'], 'started'>, string> = {
+type StaticStartupStatus = Exclude<Startup['status'], 'started'>
+
+const startupLabels: Record<StaticStartupStatus, string> = {
   pending: 'Waiting for playback to advance…',
   'plan-error': 'Plan failed',
   'source-error': 'No playable source',
