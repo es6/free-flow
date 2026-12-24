@@ -2,7 +2,7 @@
 
 **Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Free Flow application with selective Jellyfin reuse. One backend process on the existing Windows desktop supervises FFmpeg child processes. Keep temporary video on E: with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
 
-**Backend decision.** Use Rust with Axum, Tokio, SQLx and PostgreSQL. Start with one Cargo package in `apps/server`. The [local web preview](README.md) uses generated media and browser storage. The backend remains planned. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [desktop measurements](DESKTOP.md).
+**Backend decision.** The [local web preview](README.md) requests a playback plan from an Axum and Tokio service in `apps/server`. Vite serves generated media. Progress stays in browser storage until we implement authenticated profiles and PostgreSQL with SQLx. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [desktop measurements](DESKTOP.md).
 
 The first milestone is a complete viewing session on the user's actual desktop and a second browser. A beautiful catalog with an unreliable Play button fails that milestone.
 
@@ -144,6 +144,6 @@ These are observed results from the experiment. Even two successful samples say 
 | 3 · Family pilot | Check the least capable living-room device, phone and desktop. Verify cold boot, revoke access, prove cache cleanup and restore account data. Confirm a failed play can be traced by support ID without recording secrets |
 | After 1.0 | Consider extra providers, native integrations, a richer dashboard or recommendations using measured gaps |
 
-**Tooling readiness.** The current shell has Node 18.18.0. Cargo, rustc and psql were not on PATH at the last check. For implementation verify installed tooling, then provision a supported [Node LTS](https://nodejs.org/en/about/previous-releases), Rust stable with a Windows linker and local PostgreSQL as needed. Pin tested versions and commit application lockfiles. No software was installed during planning.
+**Tooling readiness.** The Windows preview was tested with Rust 1.100.1, the Visual Studio 2022 linker and Node 24. Both applications have lockfiles. See the [run instructions](README.md). PostgreSQL setup is a separate step.
 
 [Review workflow, proposed file tree and tests](CONTRIBUTING.md) · [Desktop benchmarks](DESKTOP.md) · [Earlier alternatives](RESEARCH.md)

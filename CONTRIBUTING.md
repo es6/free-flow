@@ -1,6 +1,6 @@
 # Free Flow · Proposed engineering and review guide
 
-Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app. Rust is the selected backend language. Add a folder when it earns its first file. The [web preview](README.md) and its Playwright tests are available. The expanded structure, server and CI below are planned.
+Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded structure and CI below are planned.
 
 ## Where changes belong
 
@@ -44,6 +44,8 @@ docs/decisions/                short rationale for consequential changes
 ~~~
 
 ### Rules for keeping code easy to review
+
+Keep each PR focused on one behavior. Aim for at most 500 changed lines, counting additions and deletions. Split larger changes where practical. Disclose generated files separately and isolate large lockfile updates in their own commit. Explain any unavoidable oversize diff in the PR description.
 
 Run `.\web.ps1 format:check` from the root to check web source and browser tests. Use `.\web.ps1 format` to apply Prettier. See [player controls and state ownership](ARCHITECTURE.md#player-controls-and-state-ownership) before adding a shared store.
 
