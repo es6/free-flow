@@ -9,7 +9,7 @@ import { Button } from './ui/Button'
 import styles from './App.module.css'
 
 export function App() {
-  const { playback, startup, play, retry, back, report } = usePlayback()
+  const { playback, startup, buffering, play, retry, back, report } = usePlayback()
   const [captions, setCaptions] = useState(true)
   const bookmark = useBookmark('free-flow:umbra:v1:seconds', 24)
 
@@ -28,7 +28,7 @@ export function App() {
             <ArrowLeft size={21} /> Umbra
           </Button>
         )}
-        <PlaybackDetails playback={playback} startup={startup} />
+        <PlaybackDetails playback={playback} startup={startup} buffering={buffering} />
       </header>
 
       {playback.phase === 'idle' ? (

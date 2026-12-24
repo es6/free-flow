@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Activity, X } from 'lucide-react'
+import type { Buffering } from './buffering'
 import type { Startup } from './startup'
 import type { PlaybackState, Source } from './playbackState'
 import { Button, IconButton } from './ui/Button'
@@ -21,6 +22,7 @@ const labels: Record<Delivery, string> = {
 interface PlaybackDetailsProps {
   playback: PlaybackState
   startup: Startup | null
+  buffering: Buffering | undefined
 }
 
 type StaticStartupStatus = Exclude<Startup['status'], 'started'>
@@ -41,7 +43,20 @@ function startupLabel(startup: Startup) {
   return startupLabels[startup.status]
 }
 
-export function PlaybackDetails({ playback, startup }: PlaybackDetailsProps) {
+interface DetailRowProps {
+  label: string
+  children: ReactNode
+  announce?: boolean
+}
+
+const DetailRow = ({ label, children, announce }: DetailRowProps) => (
+  <>
+    <dt>{label}</dt>
+    <dd aria-live={announce ? 'polite' : undefined}>{children}</dd>
+  </>
+)
+
+export function PlaybackDetails({ playback, startup, buffering }: PlaybackDetailsProps) {
   const details = useRef<HTMLDialogElement>(null)
   const delivery = playback.phase === 'selected' ? playback.source : playback.phase
   return (
@@ -67,20 +82,23 @@ export function PlaybackDetails({ playback, startup }: PlaybackDetailsProps) {
           second copy of the same clip.
         </p>
         <dl>
-          <dt>Delivery</dt>
-          <dd>{labels[delivery]}</dd>
+          <DetailRow label="Delivery">{labels[delivery]}</DetailRow>
           {playback.phase !== 'idle' && startup && (
+            <DetailRow label="Startup">{startupLabel(startup)}</DetailRow>
+          )}
+          {buffering && (
             <>
-              <dt>Startup</dt>
-              <dd>{startupLabel(startup)}</dd>
+              <DetailRow label="Buffering" announce>
+                {buffering.count} {buffering.count === 1 ? 'wait' : 'waits'}
+                {buffering.phase === 'waiting' && ' · active'}
+              </DetailRow>
+              <DetailRow label="Total wait">{Math.round(buffering.totalMs)} ms</DetailRow>
+              <DetailRow label="Longest wait">{Math.round(buffering.longestMs)} ms</DetailRow>
             </>
           )}
-          <dt>Format</dt>
-          <dd>720p · H.264 · 24 fps</dd>
-          <dt>Captions</dt>
-          <dd>English · WebVTT</dd>
-          <dt>Resume point</dt>
-          <dd>This browser only</dd>
+          <DetailRow label="Format">720p · H.264 · 24 fps</DetailRow>
+          <DetailRow label="Captions">English · WebVTT</DetailRow>
+          <DetailRow label="Resume point">This browser only</DetailRow>
         </dl>
       </dialog>
     </>

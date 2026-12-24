@@ -122,3 +122,47 @@ test('a presentation timestamp before Play cannot produce a negative duration', 
   const result = sessionReducer(selected, { type: 'advanced', attempt: 1, presentedAtMs: 50 })
   expect(result.startup?.status).toBe('unavailable')
 })
+
+const started = sessionReducer(selected, { type: 'advanced', attempt: 1, presentedAtMs: 350 })
+const wait = { type: 'buffer', event: 'waiting', attempt: 1, atMs: 500 } as const
+
+test('only confirmed playback in the current attempt can report buffering', () => {
+  expect(sessionReducer(selected, wait)).toBe(selected)
+  expect(sessionReducer(started, { ...wait, attempt: 0 })).toBe(started)
+  const waiting = sessionReducer(started, wait)
+  const title = sessionReducer(waiting, { type: 'back' })
+  expect(title.buffering).toBeUndefined()
+  expect(sessionReducer(title, wait)).toBe(title)
+  expect(sessionReducer(waiting, { ...load, attempt: 2 }).buffering).toBeUndefined()
+})
+
+test('duplicate waits preserve the first timestamp', () => {
+  const waiting = sessionReducer(started, wait)
+  expect(sessionReducer(waiting, { ...wait, atMs: 600 })).toBe(waiting)
+  const resumed = sessionReducer(waiting, { ...wait, event: 'playing', atMs: 800 })
+  expect(resumed.buffering).toMatchObject({ count: 1, totalMs: 300, longestMs: 300 })
+  expect(resumed.startup).toBe(started.startup)
+})
+
+test('only a longer completed wait replaces the previous longest wait', () => {
+  const firstWait = sessionReducer(started, wait)
+  const afterFirst = sessionReducer(firstWait, { ...wait, event: 'playing', atMs: 800 })
+
+  const shorterWait = sessionReducer(afterFirst, { ...wait, atMs: 900 })
+  expect(shorterWait.buffering).toMatchObject({ count: 2, totalMs: 300, longestMs: 300 })
+  const afterShorter = sessionReducer(shorterWait, { ...wait, event: 'playing', atMs: 1000 })
+  expect(afterShorter.buffering).toMatchObject({ count: 2, totalMs: 400, longestMs: 300 })
+
+  const longerWait = sessionReducer(afterShorter, { ...wait, atMs: 2000 })
+  const afterLonger = sessionReducer(longerWait, { ...wait, event: 'playing', atMs: 2700 })
+  expect(afterLonger.buffering).toMatchObject({ count: 3, totalMs: 1100, longestMs: 700 })
+})
+
+test('interruptions stop the clock and suppress queued waits until playback resumes', () => {
+  const waiting = sessionReducer(started, wait)
+  const stopped = sessionReducer(waiting, { ...wait, event: 'interrupt', atMs: 530 })
+  expect(sessionReducer(stopped, { ...wait, atMs: 700 })).toBe(stopped)
+  const resumed = sessionReducer(stopped, { ...wait, event: 'playing', atMs: 9000 })
+  expect(resumed.buffering).toMatchObject({ count: 1, totalMs: 30, longestMs: 30 })
+  expect(sessionReducer(resumed, { ...wait, atMs: 9300 }).buffering?.count).toBe(2)
+})

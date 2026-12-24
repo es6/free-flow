@@ -1,9 +1,11 @@
+import { initialBuffering, updateBuffering, type Buffering, type BufferReport } from './buffering'
 import {
   initialPlayback,
   playbackReducer,
   type PlaybackAction,
   type PlaybackState,
   type Source,
+  type SourceReport,
 } from './playbackState'
 
 export type Startup =
@@ -16,14 +18,18 @@ export type FrameReport =
   | { type: 'unavailable'; attempt: number }
   | { type: 'video-error'; attempt: number }
 
+export type MediaReport = SourceReport | FrameReport | BufferReport
+
 type Action =
   | Exclude<PlaybackAction, { type: 'load' }>
   | { type: 'load'; attempt: number; startSeconds: number; startedAtMs: number | null }
   | FrameReport
+  | BufferReport
 
 interface Session {
   playback: PlaybackState
   startup: Startup | null
+  buffering?: Buffering
 }
 
 export const initialSession: Session = { playback: initialPlayback, startup: null }
@@ -43,10 +49,21 @@ function applyFrameReport(state: Session, report: FrameReport): Session {
   if (firstFrameMs < 0) {
     return { playback, startup: { status: 'unavailable' } }
   }
-  return { playback, startup: { status: 'started', source: playback.source, firstFrameMs } }
+  return {
+    playback,
+    buffering: initialBuffering,
+    startup: { status: 'started', source: playback.source, firstFrameMs },
+  }
 }
 
 export function sessionReducer(state: Session, action: Action): Session {
+  if (action.type === 'buffer') {
+    if (!state.buffering || state.playback.attempt !== action.attempt) {
+      return state
+    }
+    const buffering = updateBuffering(state.buffering, action)
+    return buffering === state.buffering ? state : { ...state, buffering }
+  }
   if (
     action.type === 'advanced' ||
     action.type === 'unavailable' ||
