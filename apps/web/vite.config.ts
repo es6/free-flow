@@ -30,7 +30,10 @@ async function serveFixture(server: ViteDevServer | PreviewServer) {
 export default defineConfig({
   // The preview middleware generates the poster at startup.
   build: { rolldownOptions: { external: ['/fixture/poster.jpg'] } },
-  server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  server: {
+    host: '127.0.0.1', port: 5173, strictPort: true,
+    proxy: { '/api': 'http://127.0.0.1:' + (process.env.FREE_FLOW_API_PORT ?? '3817') },
+  },
   preview: { host: '127.0.0.1' },
   plugins: [react(), {
     name: 'local-playback-fixture',

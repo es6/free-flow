@@ -83,6 +83,26 @@ test('when both sources fail the viewer can retry without refreshing', async ({ 
   await expect(dialog).toContainText('Backup selected')
 })
 
+test('an invalid playback plan can be retried against the real API', async ({ page }) => {
+  await page.route(
+    '**/api/playback/umbra',
+    (route) =>
+      route.fulfill({
+        json: {
+          primary: 'https://example.invalid/wrong.mp4',
+          backup: '/fixture/backup.mp4',
+          englishCaptions: '/umbra.en.vtt',
+        },
+      }),
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load playback options')
+  await expect(page.locator('video')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expectPlaying(page)
+})
+
 test('a missing caption file is reported while the video continues', async ({ page }) => {
   await page.route('**/umbra.en.vtt', (route) => route.fulfill({ status: 404 }))
   await page.getByRole('button', { name: 'Play', exact: true }).click()
