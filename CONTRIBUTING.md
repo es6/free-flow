@@ -60,7 +60,7 @@ Run `.\web.ps1 check` from the root for Prettier, ESLint, strict TypeScript and 
 
 ### Frontend conventions
 
-- Use `const` arrows for named functions and components. Keep generators as `function*`. Use braces for control flow and prefer the positive case first in simple ternaries. Avoid nesting and side effects in ternaries.
+- Use `const` arrows for named functions and components. Keep generators as `function*`. Move destructuring into the body when it makes the signature hard to scan. Use braces for control flow and prefer the positive case first in simple ternaries. Avoid nesting and side effects in ternaries.
 - Prefer clearer names and simpler control flow before adding a comment. Keep comments for external constraints or surprising behavior a future edit could break.
 - Start work caused by a click in the event handler. Give one hook ownership of a request and its cancellation. Use effects for lifecycle cleanup and synchronization with external systems. Keep reducers pure.
 - Model mutually exclusive states as discriminated unions. Keep switches exhaustive and branches short. Extract a view when its markup obscures the decision. Preserve the identity of a live video element across metadata and source selection.

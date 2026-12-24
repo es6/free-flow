@@ -62,6 +62,9 @@ interface VideoProps extends SharedPlayerProps {
 
 type StopObserving = () => void
 
+const isPlaybackExpectedToAdvance = (video: HTMLVideoElement) =>
+  !video.paused && !video.seeking && !video.ended && !video.error
+
 const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) => {
   const [captionError, setCaptionError] = useState(false)
   const stopObserving = useRef<StopObserving | null>(null)
@@ -78,7 +81,7 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
     stopObserving.current = observeStartup(video, attempt, report)
   }
 
-  const buffer = (event: BufferReport['event'], atMs: number) => {
+  const reportBuffering = (event: BufferReport['event'], atMs: number) => {
     report({ type: 'buffer', attempt, event, atMs })
   }
 
@@ -100,7 +103,7 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         onErrorCapture={(event) => {
           if (event.target === event.currentTarget) {
             stopObserving.current?.()
-            buffer('interrupt', event.timeStamp)
+            reportBuffering('interrupt', event.timeStamp)
             report({ type: 'video-error', attempt })
           }
           if (event.target instanceof HTMLTrackElement) {
@@ -110,15 +113,15 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
         onTimeUpdate={(event) => recordProgress(event.currentTarget)}
         onWaiting={({ currentTarget: video, timeStamp }) => {
-          if (!video.paused && !video.seeking && !video.ended && !video.error) {
-            buffer('waiting', timeStamp)
+          if (isPlaybackExpectedToAdvance(video)) {
+            reportBuffering('waiting', timeStamp)
           }
         }}
-        onPlaying={({ timeStamp }) => buffer('playing', timeStamp)}
-        onPause={({ timeStamp }) => buffer('interrupt', timeStamp)}
-        onSeeking={({ timeStamp }) => buffer('interrupt', timeStamp)}
+        onPlaying={({ timeStamp }) => reportBuffering('playing', timeStamp)}
+        onPause={({ timeStamp }) => reportBuffering('interrupt', timeStamp)}
+        onSeeking={({ timeStamp }) => reportBuffering('interrupt', timeStamp)}
         onEnded={({ timeStamp }) => {
-          buffer('interrupt', timeStamp)
+          reportBuffering('interrupt', timeStamp)
           onProgress(0)
         }}
       >

@@ -42,7 +42,9 @@ const openDetails = async (page: Page) => {
 test('one wait updates both durations and preserves startup time', async ({ page }) => {
   const { video, stoppedAtSeconds, resumeDelivery } = await playUntilBuffering(page)
   const dialog = await openDetails(page)
-  await expect(dialog.getByText('1 wait · active')).toBeVisible()
+  const waiting = dialog.getByText('1 wait · active')
+  await expect(waiting).toBeVisible()
+  await expect(waiting).toHaveAttribute('aria-live', 'polite')
   const startup = dialog.getByText(/\d+ ms to first playing frame/)
   const firstFrame = await startup.innerText()
 
