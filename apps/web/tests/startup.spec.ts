@@ -136,15 +136,26 @@ test('only confirmed playback in the current attempt can report buffering', () =
   expect(sessionReducer(waiting, { ...load, attempt: 2 }).buffering).toBeUndefined()
 })
 
-test('duplicate waits preserve the first timestamp and completed waits accumulate', () => {
+test('duplicate waits preserve the first timestamp', () => {
   const waiting = sessionReducer(started, wait)
   expect(sessionReducer(waiting, { ...wait, atMs: 600 })).toBe(waiting)
   const resumed = sessionReducer(waiting, { ...wait, event: 'playing', atMs: 800 })
-  const again = sessionReducer(resumed, { ...wait, atMs: 900 })
-  expect(again.buffering).toMatchObject({ count: 2, totalMs: 300, longestMs: 300 })
-  const done = sessionReducer(again, { ...wait, event: 'playing', atMs: 1000 })
-  expect(done.buffering).toMatchObject({ count: 2, totalMs: 400, longestMs: 300 })
-  expect(done.startup).toBe(started.startup)
+  expect(resumed.buffering).toMatchObject({ count: 1, totalMs: 300, longestMs: 300 })
+  expect(resumed.startup).toBe(started.startup)
+})
+
+test('only a longer completed wait replaces the previous longest wait', () => {
+  const firstWait = sessionReducer(started, wait)
+  const afterFirst = sessionReducer(firstWait, { ...wait, event: 'playing', atMs: 800 })
+
+  const shorterWait = sessionReducer(afterFirst, { ...wait, atMs: 900 })
+  expect(shorterWait.buffering).toMatchObject({ count: 2, totalMs: 300, longestMs: 300 })
+  const afterShorter = sessionReducer(shorterWait, { ...wait, event: 'playing', atMs: 1000 })
+  expect(afterShorter.buffering).toMatchObject({ count: 2, totalMs: 400, longestMs: 300 })
+
+  const longerWait = sessionReducer(afterShorter, { ...wait, atMs: 2000 })
+  const afterLonger = sessionReducer(longerWait, { ...wait, event: 'playing', atMs: 2700 })
+  expect(afterLonger.buffering).toMatchObject({ count: 3, totalMs: 1100, longestMs: 700 })
 })
 
 test('interruptions stop the clock and suppress queued waits until playback resumes', () => {

@@ -1,15 +1,21 @@
-export type Buffering = {
+interface BufferTotals {
   count: number
   totalMs: number
   longestMs: number
-} & ({ phase: 'playing' | 'excluded'; sinceMs: null } | { phase: 'waiting'; sinceMs: number })
+}
+
+type BufferPhase =
+  | { phase: 'playing' | 'excluded'; waitStartedAtMs: null }
+  | { phase: 'waiting'; waitStartedAtMs: number }
+
+export type Buffering = BufferTotals & BufferPhase
 
 export const initialBuffering: Buffering = {
   count: 0,
   totalMs: 0,
   longestMs: 0,
   phase: 'playing',
-  sinceMs: null,
+  waitStartedAtMs: null,
 }
 
 export type BufferReport = {
@@ -19,23 +25,24 @@ export type BufferReport = {
   atMs: number
 }
 
-export function updateBuffering(state: Buffering, { event, atMs }: BufferReport): Buffering {
+export const updateBuffering = (state: Buffering, report: BufferReport): Buffering => {
+  const { event, atMs } = report
   if (event === 'waiting') {
     if (state.phase !== 'playing') {
       return state
     }
-    return { ...state, phase: 'waiting', sinceMs: atMs, count: state.count + 1 }
+    return { ...state, phase: 'waiting', waitStartedAtMs: atMs, count: state.count + 1 }
   }
 
-  // A seek or pause can queue another waiting event. Re-arm only on playing.
-  const phase = event === 'playing' ? 'playing' : 'excluded'
-  if (state.phase === phase) {
+  // A seek or pause can queue another waiting event before playback resumes.
+  const nextPhase = event === 'interrupt' ? 'excluded' : event
+  if (state.phase === nextPhase) {
     return state
   }
-  const durationMs = state.sinceMs === null ? 0 : Math.max(0, atMs - state.sinceMs)
+  const durationMs = state.phase === 'waiting' ? Math.max(0, atMs - state.waitStartedAtMs) : 0
   return {
-    phase,
-    sinceMs: null,
+    phase: nextPhase,
+    waitStartedAtMs: null,
     count: state.count,
     totalMs: state.totalMs + durationMs,
     longestMs: Math.max(state.longestMs, durationMs),
