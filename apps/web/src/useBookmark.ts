@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-function readBookmark(key: string, durationSeconds: number) {
+const readBookmark = (key: string, durationSeconds: number) => {
   try {
     const seconds = Number(localStorage.getItem(key))
     return seconds > 0 && seconds < durationSeconds ? seconds : 0
@@ -9,12 +9,11 @@ function readBookmark(key: string, durationSeconds: number) {
   }
 }
 
-// One mounted title per bookmark. Update its Resume label only when returning to the title.
-export function useBookmark(key: string, durationSeconds: number) {
+export const useBookmark = (key: string, durationSeconds: number) => {
   const [resumeSeconds, setResumeSeconds] = useState(() => readBookmark(key, durationSeconds))
   const latestSeconds = useRef(resumeSeconds)
 
-  function save(seconds: number) {
+  const save = (seconds: number) => {
     latestSeconds.current = seconds
     try {
       if (seconds === 0) {
@@ -27,7 +26,7 @@ export function useBookmark(key: string, durationSeconds: number) {
     }
   }
 
-  function refresh() {
+  const refresh = () => {
     setResumeSeconds(latestSeconds.current)
   }
 

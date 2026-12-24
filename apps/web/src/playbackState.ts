@@ -18,7 +18,6 @@ export type ActivePlayback = Attempt &
 export type PlaybackState =
   { phase: 'idle'; attempt: number; restoreFocus: boolean } | ActivePlayback
 
-// What the video element reports about one attempt.
 export type SourceReport =
   | { type: 'source-selected'; attempt: number; source: Source }
   | { type: 'source-failed'; attempt: number }
@@ -32,13 +31,12 @@ export type PlaybackAction =
 
 export const initialPlayback: PlaybackState = { phase: 'idle', attempt: 0, restoreFocus: false }
 
-export function assertNever(_value: never): never {
+export const assertNever = (_value: never): never => {
   throw new Error('Unhandled playback state or action')
 }
 
-export function playbackReducer(state: PlaybackState, action: PlaybackAction): PlaybackState {
+export const playbackReducer = (state: PlaybackState, action: PlaybackAction): PlaybackState => {
   if (action.type === 'load') {
-    // Play and Retry both load. Attempt IDs only move forward.
     if (action.attempt <= state.attempt) {
       return state
     }
@@ -51,7 +49,6 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
   if (action.type === 'back') {
     return { phase: 'idle', attempt: state.attempt, restoreFocus: true }
   }
-  // Everything else reports on one attempt. Ignore late reports from any other.
   if (action.attempt !== state.attempt) {
     return state
   }
@@ -74,7 +71,6 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
       }
       return state
     case 'source-failed':
-      // Later failures fire on the video element. Midstream recovery is not handled yet.
       if (state.phase === 'starting') {
         return { phase: 'source-error', attempt, startSeconds }
       }

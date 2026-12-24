@@ -19,7 +19,7 @@ interface PlayerProps extends SharedPlayerProps {
   onRetry: () => void
 }
 
-export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
+export const Player = ({ state, onRetry, ...videoProps }: PlayerProps) => {
   switch (state.phase) {
     case 'resolving':
       return (
@@ -39,7 +39,7 @@ export function Player({ state, onRetry, ...videoProps }: PlayerProps) {
   }
 }
 
-function PlaybackError({ message, onRetry }: { message: string; onRetry: () => void }) {
+const PlaybackError = ({ message, onRetry }: { message: string; onRetry: () => void }) => {
   return (
     <section className={styles.viewer} aria-label="Video player">
       <div role="alert">
@@ -62,7 +62,7 @@ interface VideoProps extends SharedPlayerProps {
 
 type StopObserving = () => void
 
-function Video({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) {
+const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) => {
   const [captionError, setCaptionError] = useState(false)
   const stopObserving = useRef<StopObserving | null>(null)
 
@@ -70,7 +70,7 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
     return () => stopObserving.current?.()
   }, [])
 
-  function selectSource(video: HTMLVideoElement, backup: string) {
+  const selectSource = (video: HTMLVideoElement, backup: string) => {
     video.currentTime = startSeconds
     const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
     report({ type: 'source-selected', attempt, source })
@@ -78,11 +78,11 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
     stopObserving.current = observeStartup(video, attempt, report)
   }
 
-  function buffer(event: BufferReport['event'], atMs: number) {
+  const buffer = (event: BufferReport['event'], atMs: number) => {
     report({ type: 'buffer', attempt, event, atMs })
   }
 
-  function recordProgress(video: HTMLVideoElement) {
+  const recordProgress = (video: HTMLVideoElement) => {
     if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
       return
     }

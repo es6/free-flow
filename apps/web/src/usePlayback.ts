@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, type Dispatch } from 'react'
 import { getPlaybackPlan } from './playbackPlan'
 import { initialSession, sessionReducer, type MediaReport } from './startup'
 
-export function usePlayback() {
+export const usePlayback = () => {
   const [{ playback, startup, buffering }, dispatch] = useReducer(sessionReducer, initialSession)
   const request = useRef<AbortController | null>(null)
   const lastAttempt = useRef(0)
@@ -11,7 +11,7 @@ export function usePlayback() {
     return () => request.current?.abort()
   }, [])
 
-  async function play(startSeconds: number) {
+  const play = async (startSeconds: number) => {
     const startedAtMs = document.hidden ? null : performance.now()
     request.current?.abort()
     const controller = new AbortController()
@@ -37,13 +37,13 @@ export function usePlayback() {
     }
   }
 
-  function retry() {
+  const retry = () => {
     if (playback.phase === 'plan-error' || playback.phase === 'source-error') {
       void play(playback.startSeconds)
     }
   }
 
-  function back() {
+  const back = () => {
     request.current?.abort()
     dispatch({ type: 'back' })
   }

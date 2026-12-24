@@ -17,7 +17,7 @@ const ffmpeg = process.env.FFMPEG_PATH ?? (existsSync(bundled) ? bundled : 'ffmp
 const shadow = Buffer.from([5, 5, 9])
 
 // A deterministic solar corona. The light field stays fixed as the Moon moves.
-function sky() {
+const sky = () => {
   const pixels = Buffer.alloc(width * height * 3)
   let seed = 173
   const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32)
@@ -42,7 +42,7 @@ function sky() {
   return pixels
 }
 
-function frame(background: Buffer, seconds: number) {
+const frame = (background: Buffer, seconds: number) => {
   const pixels = Buffer.from(background)
   const moon = center + Math.round((seconds - duration / 2) * 28)
   const r = radius + 6
@@ -60,7 +60,7 @@ function* frames() {
 }
 
 // Encode once at preview startup. Keep only the encoded bytes in memory.
-export async function makePreview() {
+export const makePreview = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'free-flow-eclipse-'))
   const movie = join(dir, 'sample.mp4')
   const poster = join(dir, 'cover.jpg')

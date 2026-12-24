@@ -19,7 +19,7 @@ export type BufferReport = {
   atMs: number
 }
 
-export function updateBuffering(state: Buffering, { event, atMs }: BufferReport): Buffering {
+export const updateBuffering = (state: Buffering, { event, atMs }: BufferReport): Buffering => {
   if (event === 'waiting') {
     if (state.phase !== 'playing') {
       return state

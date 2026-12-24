@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type ViteDevServer, type PreviewServer } from 'vite'
 import { makePreview } from './preview/eclipse.ts'
 
-async function serveFixture(server: ViteDevServer | PreviewServer) {
+const serveFixture = async (server: ViteDevServer | PreviewServer) => {
   const { video, poster } = await makePreview()
   server.middlewares.use('/fixture', (req, res) => {
     res.setHeader('Cache-Control', 'no-store')

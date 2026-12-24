@@ -11,7 +11,7 @@ const starting = sessionReducer(lookup, {
 })
 const selected = sessionReducer(starting, { type: 'source-selected', attempt: 1, source: 'backup' })
 
-function observeTestVideo(seeking = false) {
+const observeTestVideo = (seeking = false) => {
   let callback: VideoFrameRequestCallback
   let cancelled = false
   const video = Object.assign(new EventTarget(), {
@@ -27,7 +27,7 @@ function observeTestVideo(seeking = false) {
   })
   const reports: FrameReport[] = []
   const stop = observeStartup(video as HTMLVideoElement, 1, (event) => reports.push(event))
-  function frame(mediaTime: number, presentationTime: number) {
+  const frame = (mediaTime: number, presentationTime: number) => {
     callback(presentationTime + 10, { mediaTime, presentationTime } as VideoFrameCallbackMetadata)
   }
   return { video, frame, stop, reports, cancelled: () => cancelled }
