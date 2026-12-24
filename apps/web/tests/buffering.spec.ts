@@ -82,10 +82,22 @@ test('a midstream wait resumes on the same source with synchronized English capt
   expect(stopped.source).toMatch(/\/backup\.mp4$/)
   expect(stopped.time).toBeLessThan(6.5)
 
+  await page.getByRole('button', { name: 'Playback details' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('1 wait · active')).toBeVisible()
+  const startup = dialog.getByText(/\d+ ms to first playing frame/)
+  const firstFrame = await startup.innerText()
+
   release()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(stopped.time + 0.5)
+  await expect(dialog.getByText('1 wait', { exact: true })).toBeVisible()
+  const durations = dialog.getByText(/^[1-9]\d* ms$/)
+  await expect(durations).toHaveCount(2)
+  const [total, longest] = await durations.allTextContents()
+  expect(total).toBe(longest)
+  await expect(startup).toHaveText(firstFrame)
   await expect(video).toHaveJSProperty('currentSrc', stopped.source)
   await expect.poll(() => currentEnglishCue(video)).toBe('Sunlight narrows to a crescent.')
 })

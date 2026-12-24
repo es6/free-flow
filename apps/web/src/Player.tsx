@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
-import type { FrameReport } from './startup'
+import type { BufferReport } from './buffering'
+import type { MediaReport } from './startup'
 import { observeStartup } from './observeStartup'
 import type { PlaybackPlan } from './playbackPlan'
-import { assertNever, type ActivePlayback, type SourceReport } from './playbackState'
+import { assertNever, type ActivePlayback } from './playbackState'
 import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
@@ -10,7 +11,7 @@ import styles from './App.module.css'
 interface PlayerProps {
   state: ActivePlayback
   captions: boolean
-  report: Dispatch<SourceReport | FrameReport>
+  report: Dispatch<MediaReport>
   onRetry: () => void
   onProgress: (seconds: number) => void
 }
@@ -73,6 +74,10 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
     stopObserving.current = observeStartup(video, attempt, report)
   }
 
+  function buffer(event: BufferReport['event'], atMs: number) {
+    report({ type: 'buffer', attempt, event, atMs })
+  }
+
   function recordProgress(video: HTMLVideoElement) {
     if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
       return
@@ -91,6 +96,7 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         onErrorCapture={(event) => {
           if (event.target === event.currentTarget) {
             stopObserving.current?.()
+            buffer('interrupt', event.timeStamp)
             report({ type: 'video-error', attempt })
           }
           // Track errors do not bubble. Losing the caption file still leaves playable video.
@@ -100,7 +106,18 @@ function Video({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         }}
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
         onTimeUpdate={(event) => recordProgress(event.currentTarget)}
-        onEnded={() => onProgress(0)}
+        onWaiting={({ currentTarget: video, timeStamp }) => {
+          if (!video.paused && !video.seeking && !video.ended && !video.error) {
+            buffer('waiting', timeStamp)
+          }
+        }}
+        onPlaying={({ timeStamp }) => buffer('playing', timeStamp)}
+        onPause={({ timeStamp }) => buffer('interrupt', timeStamp)}
+        onSeeking={({ timeStamp }) => buffer('interrupt', timeStamp)}
+        onEnded={({ timeStamp }) => {
+          buffer('interrupt', timeStamp)
+          onProgress(0)
+        }}
       >
         <source src={plan.primary} type="video/mp4" />
         <source

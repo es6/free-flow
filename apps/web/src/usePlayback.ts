@@ -1,11 +1,10 @@
 import { useEffect, useReducer, useRef, type Dispatch } from 'react'
 import { getPlaybackPlan } from './playbackPlan'
-import type { SourceReport } from './playbackState'
-import { initialSession, sessionReducer, type FrameReport } from './startup'
+import { initialSession, sessionReducer, type MediaReport } from './startup'
 
 // Viewer actions start and cancel the lookup. The hook owns the one in flight.
 export function usePlayback() {
-  const [{ playback, startup }, dispatch] = useReducer(sessionReducer, initialSession)
+  const [{ playback, startup, buffering }, dispatch] = useReducer(sessionReducer, initialSession)
   const request = useRef<AbortController | null>(null)
   const lastAttempt = useRef(0)
 
@@ -54,9 +53,9 @@ export function usePlayback() {
   }
 
   // Narrowed so the player can report on its video but cannot start or settle a lookup.
-  const report: Dispatch<SourceReport | FrameReport> = dispatch
+  const report: Dispatch<MediaReport> = dispatch
 
-  return { playback, startup, play, retry, back, report }
+  return { playback, startup, buffering, play, retry, back, report }
 }
 
 function readClock() {

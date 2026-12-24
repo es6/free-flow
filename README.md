@@ -4,6 +4,8 @@ The first working piece is a local React player for **Umbra**, a silent 24-secon
 
 **Startup** includes the wait for playback options and fallback. The time appears once a later frame confirms playback advanced. If timing is unavailable, you can still watch the clip. Back clears the display and Retry starts a new measurement.
 
+After a confirmed start, **Buffering** counts waits, including any wait in progress. **Total wait** and **Longest wait** include completed waits in milliseconds. Pauses and seeks are excluded.
+
 ## Run on this desktop
 
 In two PowerShell terminals at the project root, run `.\web.ps1 api` for Rust and `.\web.ps1` for React. Leave both running and use Ctrl+C to stop each. Restart the API after editing Rust. The launcher uses the current user's Rust installation and chooses a compatible Node installation without changing your system PATH.
