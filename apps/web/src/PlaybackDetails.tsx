@@ -1,18 +1,32 @@
 import { useRef } from 'react'
 import { Activity, X } from 'lucide-react'
-import type { Delivery } from './Player'
+import { assertNever, type PlaybackState, type Source } from './playbackState'
 import styles from './App.module.css'
 
-const labels: Record<Delivery, string> = {
-  idle: 'Waiting for playback',
-  checking: 'Checking sources…',
-  'plan-error': 'Playback options unavailable',
+const sourceLabels: Record<Source, string> = {
   primary: 'Primary selected',
   backup: 'Backup selected',
-  failed: 'Both sources failed',
 }
 
-export function PlaybackDetails({ delivery }: { delivery: Delivery }) {
+function deliveryLabel(playback: PlaybackState) {
+  switch (playback.phase) {
+    case 'idle':
+      return 'Waiting for playback'
+    case 'resolving':
+    case 'starting':
+      return 'Checking sources…'
+    case 'selected':
+      return sourceLabels[playback.source]
+    case 'plan-error':
+      return 'Playback options unavailable'
+    case 'source-error':
+      return 'Both sources failed'
+    default:
+      return assertNever(playback)
+  }
+}
+
+export function PlaybackDetails({ playback }: { playback: PlaybackState }) {
   const details = useRef<HTMLDialogElement>(null)
   return (
     <>
@@ -37,7 +51,7 @@ export function PlaybackDetails({ delivery }: { delivery: Delivery }) {
         </p>
         <dl>
           <dt>Delivery</dt>
-          <dd>{labels[delivery]}</dd>
+          <dd>{deliveryLabel(playback)}</dd>
           <dt>Format</dt>
           <dd>720p · H.264 · 24 fps</dd>
           <dt>Captions</dt>
