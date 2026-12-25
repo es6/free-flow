@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { playUntilBuffering } from './bufferingFixture'
+import { actDuringRecovery, playUntilBuffering } from './bufferingFixture'
 
 const currentEnglishCue = (video: Locator) =>
   video.evaluate((player: HTMLVideoElement) => {
@@ -35,7 +35,8 @@ test('delivery resumes on the same source with the next English cue', async ({ p
 })
 
 test('failed delivery stops playback and preserves the resume point', async ({ page }) => {
-  const { video, stoppedAtSeconds, failDelivery, restoreDelivery } = await playUntilBuffering(page)
+  const { video, stoppedAtSeconds, failDelivery, restoreDelivery, mediaLoads } =
+    await playUntilBuffering(page)
   const source = await video.evaluate((player: HTMLVideoElement) => player.currentSrc)
   const dialog = await openDetails(page)
   await expect(dialog.getByText('1 wait · active')).toBeVisible()
@@ -45,6 +46,7 @@ test('failed delivery stops playback and preserves the resume point', async ({ p
   await failDelivery()
   const delivery = dialog.getByText('Backup selected (playback interrupted)')
   await expect(delivery).toHaveAttribute('aria-live', 'polite')
+  expect(mediaLoads()).toBe(2)
   await expect(startup).toHaveText(firstFrame)
   await expect(dialog.getByText('1 wait', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -82,11 +84,12 @@ test('a fatal interruption is visible even without startup timing', async ({ pag
   await page.addInitScript(() => {
     Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback')
   })
-  const { failDelivery } = await playUntilBuffering(page)
+  const { failDelivery, mediaLoads } = await playUntilBuffering(page)
   await failDelivery()
   await expect(page.getByRole('alert')).toContainText('Playback interrupted')
   const dialog = await openDetails(page)
   await expect(dialog).toContainText('Measurement unavailable')
+  expect(mediaLoads()).toBe(2)
   await expect(dialog).toContainText('Backup selected (playback interrupted)')
 })
 
@@ -147,4 +150,124 @@ test('pausing during buffering closes the wait before more bytes arrive', async 
   await expectPlaybackPast(video, stoppedAtSeconds + 0.5)
   await expect(durations).toHaveText(beforeResume)
   await expect(oneWait).toBeVisible()
+})
+
+test('reconnects on the selected source at the interruption', async ({ page }) => {
+  const { video, stoppedAtSeconds, failDelivery, mediaLoads } = await playUntilBuffering(page)
+  const source = await video.evaluate((player: HTMLVideoElement) => player.currentSrc)
+  const original = await video.elementHandle()
+  await video.focus()
+  await failDelivery('healthy retry')
+  await expect(video).toBeFocused()
+  expect(await video.evaluate((node, old) => node === old, original)).toBe(true)
+  await expect.poll(mediaLoads).toBe(2)
+  await expectPlaybackPast(video, stoppedAtSeconds + 0.5)
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  await expect(video).toHaveJSProperty('currentSrc', source)
+  const resumedAt = await video.evaluate((player: HTMLVideoElement) => player.played.start(0))
+  expect(Math.abs(resumedAt - stoppedAtSeconds)).toBeLessThan(0.2)
+  await expect.poll(() => currentEnglishCue(video)).toBe('Sunlight narrows to a crescent.')
+})
+
+test('reconnects at the last requested seek position', async ({ page }) => {
+  const { video, failDelivery } = await playUntilBuffering(page)
+  await video.evaluate((player: HTMLVideoElement) => {
+    player.currentTime = 11
+    player.currentTime = 13
+  })
+  await failDelivery('healthy retry')
+  await expectPlaybackPast(video, 13.5)
+  await expect.poll(() => currentEnglishCue(video)).toBe('Light returns on the opposite edge.')
+  expect(await video.evaluate((player: HTMLVideoElement) => player.played.start(0))).toBeCloseTo(
+    13,
+    1,
+  )
+})
+
+test('a paused network failure does not restart the movie', async ({ page }) => {
+  const { video, failDelivery, mediaLoads } = await playUntilBuffering(page)
+  await video.evaluate((player: HTMLVideoElement) => player.pause())
+  await failDelivery()
+  await expect(page.getByRole('alert')).toContainText('Playback interrupted')
+  expect(mediaLoads()).toBe(1)
+})
+
+test('a hung retry interrupts after five seconds', async ({ page }) => {
+  const { failDelivery, releaseRetry, mediaLoads } = await playUntilBuffering(page)
+  const before = performance.now()
+  await failDelivery('held retry')
+  await expect(page.getByRole('status')).toHaveText('Reconnecting…')
+  await expect(page.getByRole('alert')).toContainText('Playback interrupted', { timeout: 6000 })
+  expect(performance.now() - before).toBeGreaterThanOrEqual(4900)
+  expect(mediaLoads()).toBe(2)
+  releaseRetry()
+})
+
+test('Back cancels a pending retry and keeps the bookmark', async ({ page }) => {
+  const { failDelivery, releaseRetry, mediaLoads, video, stoppedAtSeconds } =
+    await playUntilBuffering(page)
+  await failDelivery('held retry')
+  await expect.poll(mediaLoads).toBe(2)
+  await expect(page.getByRole('status')).toHaveText('Reconnecting…')
+  const abandoned = await video.evaluateHandle((player: HTMLVideoElement) => player)
+  await page.getByRole('button', { name: 'Umbra' }).press('Enter')
+  const resume = page.getByRole('button', { name: /^Resume/ })
+  await expect(resume).toBeFocused()
+  releaseRetry()
+  const unloaded = () =>
+    abandoned.evaluate((v) => v.networkState === v.NETWORK_EMPTY && !v.buffered.length)
+  await expect.poll(unloaded).toBe(true)
+  expect(mediaLoads()).toBe(2)
+  await resume.press('Enter')
+  await expectPlaybackPast(video, stoppedAtSeconds + 0.5)
+})
+
+test('a new seek replaces the recovery target', async ({ page }) => {
+  const { video, failDelivery } = await playUntilBuffering(page)
+  await actDuringRecovery(page, 'seek')
+  await failDelivery('healthy retry')
+  await expect
+    .poll(() =>
+      video.evaluate((player: HTMLVideoElement) => player.played.length && player.played.start(0)),
+    )
+    .toBeCloseTo(2, 1)
+  await expectPlaybackPast(video, 2.5)
+  await expect(page.getByRole('status')).toHaveCount(0)
+})
+test('pause during recovery leaves the video paused', async ({ page }) => {
+  const { video, failDelivery } = await playUntilBuffering(page)
+  await actDuringRecovery(page, 'pause')
+  await failDelivery('healthy retry')
+  await expect(video).toHaveJSProperty('currentTime', 13)
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', true)
+})
+for (const target of [23.99, 24]) {
+  test('ending during recovery clears Resume at ' + target, async ({ page }) => {
+    const { video, failDelivery } = await playUntilBuffering(page)
+    await video.evaluate((player: HTMLVideoElement, seconds) => {
+      player.currentTime = seconds
+    }, target)
+    await failDelivery('healthy retry')
+    await expect(video).toHaveJSProperty('ended', true)
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Umbra' }).click()
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused()
+  })
+}
+
+test('the third network failure stops without another lookup or fallback', async ({ page }) => {
+  const { failDelivery, mediaLoads, waitForStall, selections } = await playUntilBuffering(page)
+  const initialRequests = selections()
+  for (const count of [2, 3]) {
+    await failDelivery('partial retry')
+    await expect.poll(mediaLoads).toBe(count)
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await waitForStall()
+  }
+  await failDelivery()
+  await expect(page.getByRole('alert')).toContainText('Playback interrupted')
+  expect(mediaLoads()).toBe(3)
+  expect(selections()).toBe(initialRequests)
 })
