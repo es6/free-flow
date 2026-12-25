@@ -16,7 +16,6 @@ export type Startup =
 export type FrameReport =
   | { type: 'advanced'; attempt: number; presentedAtMs: number }
   | { type: 'unavailable'; attempt: number }
-  | { type: 'video-error'; attempt: number }
 
 export type MediaReport = SourceReport | FrameReport | BufferReport
 
@@ -58,17 +57,17 @@ const applyFrameReport = (state: Session, report: FrameReport): Session => {
 
 export const sessionReducer = (state: Session, action: Action): Session => {
   if (action.type === 'buffer') {
-    if (!state.buffering || state.playback.attempt !== action.attempt) {
+    if (
+      state.playback.phase !== 'selected' ||
+      !state.buffering ||
+      state.playback.attempt !== action.attempt
+    ) {
       return state
     }
     const buffering = updateBuffering(state.buffering, action)
     return buffering === state.buffering ? state : { ...state, buffering }
   }
-  if (
-    action.type === 'advanced' ||
-    action.type === 'unavailable' ||
-    action.type === 'video-error'
-  ) {
+  if (action.type === 'advanced' || action.type === 'unavailable') {
     return applyFrameReport(state, action)
   }
 
@@ -83,7 +82,15 @@ export const sessionReducer = (state: Session, action: Action): Session => {
     return { playback, startup }
   }
 
-  const { startup } = state
+  const { startup, buffering } = state
+  if (action.type === 'video-error') {
+    return {
+      playback,
+      startup: startup?.status === 'pending' ? { status: 'video-error' } : startup,
+      buffering:
+        buffering && updateBuffering(buffering, { ...action, type: 'buffer', event: 'interrupt' }),
+    }
+  }
   if (startup?.status !== 'pending') {
     return { playback, startup }
   }

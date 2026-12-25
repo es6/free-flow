@@ -7,7 +7,7 @@ import { Button, IconButton } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
 
-type Delivery = Exclude<PlaybackState['phase'], 'selected'> | Source
+type Delivery = Exclude<PlaybackState['phase'], 'selected' | 'interrupted'> | Source
 
 const labels: Record<Delivery, string> = {
   idle: 'Waiting for playback',
@@ -58,7 +58,7 @@ const DetailRow = ({ label, children, announce }: DetailRowProps) => (
 
 export const PlaybackDetails = ({ playback, startup, buffering }: PlaybackDetailsProps) => {
   const details = useRef<HTMLDialogElement>(null)
-  const delivery = playback.phase === 'selected' ? playback.source : playback.phase
+  const delivery = 'source' in playback ? playback.source : playback.phase
   return (
     <>
       <Button
@@ -82,7 +82,10 @@ export const PlaybackDetails = ({ playback, startup, buffering }: PlaybackDetail
           second copy of the same clip.
         </p>
         <dl>
-          <DetailRow label="Delivery">{labels[delivery]}</DetailRow>
+          <DetailRow label="Delivery" announce>
+            {labels[delivery]}
+            {playback.phase === 'interrupted' && ' (playback interrupted)'}
+          </DetailRow>
           {playback.phase !== 'idle' && startup && (
             <DetailRow label="Startup">{startupLabel(startup)}</DetailRow>
           )}

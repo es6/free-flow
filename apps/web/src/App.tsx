@@ -45,6 +45,7 @@ export const App = () => {
           captions={captions}
           report={report}
           onRetry={retry}
+          onBack={returnToTitle}
           onProgress={bookmark.save}
         />
       )}

@@ -46,7 +46,6 @@ test('advancement confirms the first presentation including lookup time', () => 
   expect(reports).toEqual([firstFrame])
   const success = sessionReducer(selected, firstFrame)
   expect(success.startup).toEqual({ status: 'started', firstFrameMs: 250, source: 'backup' })
-  expect(sessionReducer(success, { type: 'video-error', attempt: 1 })).toBe(success)
 })
 
 test('ignore still frames during the initial chapter seek and autoplay', () => {
@@ -138,6 +137,36 @@ test('a presentation timestamp before Play cannot produce a negative duration', 
 
 const started = sessionReducer(selected, { type: 'advanced', attempt: 1, presentedAtMs: 350 })
 const wait = { type: 'buffer', event: 'waiting', attempt: 1, atMs: 500 } as const
+
+const fatalError = { type: 'video-error', attempt: 1, atMs: 800 } as const
+
+test('a fatal error ends the wait once and freezes confirmed playback details', () => {
+  const waiting = sessionReducer(started, wait)
+  expect(sessionReducer(waiting, { ...fatalError, attempt: 0 })).toBe(waiting)
+  const failed = sessionReducer(waiting, fatalError)
+  expect(failed.playback).toMatchObject({ phase: 'interrupted', source: 'backup' })
+  expect(failed.startup).toBe(started.startup)
+  expect(failed.buffering).toMatchObject({
+    phase: 'excluded',
+    count: 1,
+    totalMs: 300,
+    longestMs: 300,
+  })
+  expect(sessionReducer(failed, { ...fatalError, atMs: 900 })).toBe(failed)
+  expect(sessionReducer(failed, { ...wait, event: 'playing' })).toBe(failed)
+  expect(sessionReducer(failed, wait)).toBe(failed)
+})
+
+test('a selected video can fail before confirmation or without timing', () => {
+  const failed = sessionReducer(selected, fatalError)
+  expect(failed.playback.phase).toBe('interrupted')
+  expect(failed.startup?.status).toBe('video-error')
+  const untimed = sessionReducer(selected, { type: 'unavailable', attempt: 1 })
+  const interrupted = sessionReducer(untimed, fatalError)
+  expect(interrupted.playback.phase).toBe('interrupted')
+  expect(interrupted.startup).toBe(untimed.startup)
+  expect(interrupted.buffering).toBeUndefined()
+})
 
 test('only confirmed playback in the current attempt can report buffering', () => {
   expect(sessionReducer(selected, wait)).toBe(selected)

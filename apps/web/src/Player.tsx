@@ -17,9 +17,10 @@ interface SharedPlayerProps {
 interface PlayerProps extends SharedPlayerProps {
   state: ActivePlayback
   onRetry: () => void
+  onBack: () => void
 }
 
-export const Player = ({ state, onRetry, ...videoProps }: PlayerProps) => {
+export const Player = ({ state, onRetry, onBack, ...videoProps }: PlayerProps) => {
   switch (state.phase) {
     case 'resolving':
       return (
@@ -28,9 +29,17 @@ export const Player = ({ state, onRetry, ...videoProps }: PlayerProps) => {
         </section>
       )
     case 'plan-error':
-      return <PlaybackError message="Could not load playback options." onRetry={onRetry} />
+      return <PlaybackError message="Could not load playback options." onAction={onRetry} />
     case 'source-error':
-      return <PlaybackError message="Neither source could play." onRetry={onRetry} />
+      return <PlaybackError message="Neither source could play." onAction={onRetry} />
+    case 'interrupted':
+      return (
+        <PlaybackError
+          message="Playback interrupted"
+          actionLabel="Back to title"
+          onAction={onBack}
+        />
+      )
     case 'starting':
     case 'selected':
       return <Video {...videoProps} {...state} />
@@ -39,15 +48,21 @@ export const Player = ({ state, onRetry, ...videoProps }: PlayerProps) => {
   }
 }
 
-const PlaybackError = ({ message, onRetry }: { message: string; onRetry: () => void }) => {
+interface PlaybackErrorProps {
+  message: string
+  actionLabel?: string
+  onAction: () => void
+}
+
+const PlaybackError = ({ message, actionLabel = 'Try again', onAction }: PlaybackErrorProps) => {
   return (
     <section className={styles.viewer} aria-label="Video player">
       <div role="alert">
         <Heading as="h2" variant="message">
           {message}
         </Heading>
-        <Button variant="primary" onClick={onRetry}>
-          Try again
+        <Button variant="primary" onClick={onAction}>
+          {actionLabel}
         </Button>
       </div>
     </section>
@@ -100,15 +115,18 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         autoPlay
         playsInline
         muted
-        onErrorCapture={(event) => {
-          if (event.target === event.currentTarget) {
-            stopObserving.current?.()
-            reportBuffering('interrupt', event.timeStamp)
-            report({ type: 'video-error', attempt })
-          }
-          if (event.target instanceof HTMLTrackElement) {
+        onErrorCapture={({ target, currentTarget: video, timeStamp }) => {
+          if (target instanceof HTMLTrackElement) {
             setCaptionError(true)
           }
+          if (target !== video) {
+            return
+          }
+          stopObserving.current?.()
+          if (video.seeking) {
+            onProgress(video.currentTime)
+          }
+          report({ type: 'video-error', attempt, atMs: timeStamp })
         }}
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
         onTimeUpdate={(event) => recordProgress(event.currentTarget)}
