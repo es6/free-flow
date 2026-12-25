@@ -48,9 +48,11 @@ Keep only the latest attempt in memory. Back marks a pending attempt abandoned a
 
 **Buffering after startup.** Count waits only after a confirmed start. A network slowdown may leave plenty of frames buffered. Use the video element's `waiting` event to open a single interval and `playing` to close it. Count each interval once. A pause, seek, error or end closes an active interval at that boundary. Ignore further waits until `playing`, including any delay while resuming. Show total and longest completed waits separately from the current buffering state.
 
-**Interrupted playback.** A wait alone is recoverable. A fatal error on the selected video ends that attempt. Preserve the selected source and any confirmed startup time, then close an active wait. Resume uses the last saved position unless a seek was in progress, in which case it uses the requested position. Caption loading errors and rejection of an individual source during selection follow their own paths.
+**Interrupted playback.** Let the browser handle ordinary waits. After playback advances, a network error on the video can trigger one automatic retry of the selected source. Keep the original startup measurement, close any open wait and resume at the interrupted position or pending seek target. Give playback five seconds to advance. If recovery fails, show the interruption screen. Back cancels recovery.
 
-**Next frontend steps.** Bound retries on the current source before attempting a switch. Verify the edition, media timeline and English cue timing before switching automatically. The preview currently supplies one playable source and a deliberately broken first choice. Keep custom transport controls for a separate accessibility and design review.
+Each retry consumes one of two slots for five minutes of elapsed time, even if it succeeds. Pausing lets time pass. Seeking changes only the media position. Starting again from the title resets the budget. The video element reports a network error without a reliable HTTP status, so even a permanent failure may cost one retry.
+
+**Next frontend steps.** Verify the edition, media timeline and English cue timing before switching sources automatically. The preview currently supplies one playable source and a deliberately broken first choice. Keep custom transport controls for a separate accessibility and design review.
 
 ### Backend and repository are separate decisions
 

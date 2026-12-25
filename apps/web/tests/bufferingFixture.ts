@@ -1,18 +1,50 @@
 import { expect, type Page } from '@playwright/test'
 
+type Retry = 'healthy retry' | 'held retry' | 'partial retry' | 'persistent failure'
+type Outcome = 'continue' | 'fail'
+
 const holdRemainingBytes = async (page: Page) => {
   const path = '/fixture/backup.mp4'
   const response = await page.request.get(path)
   const movie = await response.body()
-  const prefix = movie.subarray(0, Math.floor(movie.length / 5))
-  type Outcome = 'continue' | 'fail'
-  let release!: (outcome: Outcome) => void
-  const outcome = new Promise<Outcome>((resolve) => {
-    release = resolve
-  })
 
+  let releaseRetry!: () => void
+  const held = new Promise<void>((resolve) => {
+    releaseRetry = resolve
+  })
+  let release!: (outcome: Outcome) => void
+  const gate = () =>
+    new Promise<Outcome>((resolve) => {
+      release = resolve
+    })
+
+  let outcome = gate()
+  let selections = 0
+  const setupPaths = ['/api/playback/umbra', '/fixture/primary.mp4', '/umbra.en.vtt']
+  page.on('request', (request) => {
+    if (setupPaths.includes(new URL(request.url()).pathname)) {
+      selections++
+    }
+  })
+  let mediaLoads = 0
+  let retry: Retry = 'persistent failure'
   await page.route(path, async (route) => {
-    if (route.request().headers().range === 'bytes=0-') {
+    const initialRange = route.request().headers().range === 'bytes=0-'
+    if (initialRange) {
+      mediaLoads++
+      if (mediaLoads > 1) {
+        outcome = gate()
+      }
+    }
+    if (mediaLoads > 1 && retry !== 'partial retry') {
+      if (retry === 'held retry') {
+        await held
+        return route.continue()
+      }
+      return retry === 'healthy retry' ? route.continue() : route.fulfill({ status: 404 })
+    }
+    if (initialRange) {
+      const prefix = movie.subarray(0, Math.floor((movie.length * mediaLoads) / 5))
       return route.fulfill({
         status: 206,
         contentType: 'video/mp4',
@@ -29,14 +61,20 @@ const holdRemainingBytes = async (page: Page) => {
     return route.continue()
   })
   return {
+    releaseRetry,
     resumeDelivery: () => release('continue'),
-    rejectRemainingBytes: () => release('fail'),
+    mediaLoads: () => mediaLoads,
+    selections: () => selections,
+    rejectRemainingBytes: (next: Retry) => {
+      retry = next
+      release('fail')
+    },
     restoreDelivery: () => page.unroute(path),
   }
 }
 
 export const playUntilBuffering = async (page: Page) => {
-  const { resumeDelivery, rejectRemainingBytes, restoreDelivery } = await holdRemainingBytes(page)
+  const { rejectRemainingBytes, ...delivery } = await holdRemainingBytes(page)
   await page.goto('/')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   const video = page.locator('video')
@@ -55,21 +93,45 @@ export const playUntilBuffering = async (page: Page) => {
       seeking: player.seeking,
       ended: player.ended,
     }))
-  await expect.poll(readPlayback, 'Expected the playing video to run out of frames').toEqual({
+  const stalled = {
     hasAdvanced: true,
     hasNextFrame: false,
     paused: false,
     seeking: false,
     ended: false,
-  })
-
-  const stoppedAtSeconds = await video.evaluate((player: HTMLVideoElement) => player.currentTime)
-  const failDelivery = async () => {
-    const handle = await video.evaluateHandle((player: HTMLVideoElement) => player)
-    rejectRemainingBytes()
-    const networkFailed = () =>
-      handle.evaluate((player) => player.error?.code === MediaError.MEDIA_ERR_NETWORK)
-    await expect.poll(networkFailed).toBe(true)
   }
-  return { video, stoppedAtSeconds, resumeDelivery, failDelivery, restoreDelivery }
+  const waitForStall = () => expect.poll(readPlayback).toEqual(stalled)
+  await waitForStall()
+  const stoppedAtSeconds = await video.evaluate((player: HTMLVideoElement) => player.currentTime)
+  const failDelivery = async (result: Retry = 'persistent failure') => {
+    const failure = await video.evaluateHandle((player: HTMLVideoElement) => ({
+      code: new Promise((resolve) => {
+        const capture = (event: Event) => {
+          if (event.target === player) {
+            window.removeEventListener('error', capture, true)
+            resolve(player.error?.code)
+          }
+        }
+        window.addEventListener('error', capture, true)
+      }),
+    }))
+    rejectRemainingBytes(result)
+    expect(await failure.evaluate((event) => event.code)).toBe(2)
+  }
+  return { video, waitForStall, stoppedAtSeconds, failDelivery, ...delivery }
+}
+
+export const actDuringRecovery = async (page: Page, action: 'pause' | 'seek') => {
+  await page.locator('video').evaluate((video: HTMLVideoElement, action) => {
+    video.currentTime = 13
+    const intervene = () => {
+      if (action === 'pause') {
+        video.pause()
+      } else {
+        video.currentTime = 2
+      }
+    }
+    const onMetadata = () => video.addEventListener('seeking', intervene, { once: true })
+    video.addEventListener('loadedmetadata', onMetadata, { once: true })
+  }, action)
 }

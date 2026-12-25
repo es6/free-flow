@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import type { BufferReport } from './buffering'
-import type { MediaReport } from './startup'
 import { observeStartup } from './observeStartup'
+import type { MediaReport } from './startup'
 import type { PlaybackPlan } from './playbackPlan'
 import { assertNever, type ActivePlayback } from './playbackState'
+import { usePlaybackRecovery, isPlaybackExpectedToAdvance } from './usePlaybackRecovery'
 import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
@@ -42,7 +43,7 @@ export const Player = ({ state, onRetry, onBack, ...videoProps }: PlayerProps) =
       )
     case 'starting':
     case 'selected':
-      return <Video {...videoProps} {...state} />
+      return <Video key={state.attempt} {...videoProps} {...state} />
     default:
       return assertNever(state)
   }
@@ -72,23 +73,25 @@ const PlaybackError = ({ message, actionLabel = 'Try again', onAction }: Playbac
 interface VideoProps extends SharedPlayerProps {
   attempt: number
   startSeconds: number
+  phase: 'starting' | 'selected'
   plan: PlaybackPlan
 }
 
-type StopObserving = () => void
-
-const isPlaybackExpectedToAdvance = (video: HTMLVideoElement) =>
-  !video.paused && !video.seeking && !video.ended && !video.error
-
-const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) => {
+const Video = (props: VideoProps) => {
+  const { attempt, startSeconds, phase, plan, captions, report } = props
   const [captionError, setCaptionError] = useState(false)
-  const stopObserving = useRef<StopObserving | null>(null)
+  const playback = usePlaybackRecovery(props)
+  const stopObserving = useRef<(() => void) | null>(null)
 
   useLayoutEffect(() => {
     return () => stopObserving.current?.()
   }, [])
 
   const selectSource = (video: HTMLVideoElement, backup: string) => {
+    if (phase === 'selected') {
+      playback.handleMetadata(video)
+      return
+    }
     video.currentTime = startSeconds
     const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
     report({ type: 'source-selected', attempt, source })
@@ -97,14 +100,10 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
   }
 
   const reportBuffering = (event: BufferReport['event'], atMs: number) => {
-    report({ type: 'buffer', attempt, event, atMs })
-  }
-
-  const recordProgress = (video: HTMLVideoElement) => {
-    if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
+    if (playback.isRecovering()) {
       return
     }
-    onProgress(video.ended ? 0 : video.currentTime)
+    report({ type: 'buffer', attempt, event, atMs })
   }
 
   return (
@@ -112,6 +111,7 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
       <video
         aria-label="Umbra"
         controls
+        ref={playback.element}
         autoPlay
         playsInline
         muted
@@ -123,24 +123,30 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
             return
           }
           stopObserving.current?.()
-          if (video.seeking) {
-            onProgress(video.currentTime)
-          }
-          report({ type: 'video-error', attempt, atMs: timeStamp })
+          playback.handleVideoError(video, timeStamp)
         }}
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
-        onTimeUpdate={(event) => recordProgress(event.currentTarget)}
+        onTimeUpdate={(event) => playback.recordProgress(event.currentTarget)}
         onWaiting={({ currentTarget: video, timeStamp }) => {
           if (isPlaybackExpectedToAdvance(video)) {
             reportBuffering('waiting', timeStamp)
           }
         }}
         onPlaying={({ timeStamp }) => reportBuffering('playing', timeStamp)}
-        onPause={({ timeStamp }) => reportBuffering('interrupt', timeStamp)}
-        onSeeking={({ timeStamp }) => reportBuffering('interrupt', timeStamp)}
-        onEnded={({ timeStamp }) => {
+        onPause={({ currentTarget, timeStamp }) => {
+          playback.handlePause(currentTarget)
           reportBuffering('interrupt', timeStamp)
-          onProgress(0)
+        }}
+        onSeeking={({ currentTarget, timeStamp }) => {
+          playback.handleSeeking(currentTarget)
+          reportBuffering('interrupt', timeStamp)
+        }}
+        onSeeked={({ currentTarget }) => playback.handleSeeked(currentTarget)}
+        onEnded={({ currentTarget: video, timeStamp }) => {
+          if (video.ended) {
+            reportBuffering('interrupt', timeStamp)
+            playback.recordProgress(video)
+          }
         }}
       >
         <source src={plan.primary} type="video/mp4" />
@@ -157,11 +163,10 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
           default={captions}
         />
       </video>
-      {captionError && (
-        <span role="alert" className={styles.error}>
-          English captions could not load.
-        </span>
-      )}
+      <div className={styles.messages}>
+        {playback.reconnecting && <span role="status">Reconnecting…</span>}
+        {captionError && <span role="alert">English captions could not load.</span>}
+      </div>
     </section>
   )
 }

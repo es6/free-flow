@@ -38,7 +38,7 @@ Predict what will happen if a server returns HTTP 200 and labels an HTML error p
 
 The browser tries the sources in order. The test checks that the media clock advances on the backup and the active English cue changes after two seeks. This catches failures that a check of HTTP status alone misses. It covers initial source selection. A stream stalling halfway through needs separate recovery logic.
 
-The [buffering tests](apps/web/tests/buffering.spec.ts) hold the next byte range until Chrome runs out of frames. If delivery resumes, the same video element and source should advance with the expected English cue. If the video fails permanently, return to the title and choose **Resume** once delivery is available again. Automatic retry and midstream source switching remain planned.
+The [buffering tests](apps/web/tests/buffering.spec.ts) hold the next byte range until Chrome runs out of frames. If delivery resumes, the same video element continues with the expected English cue. If Chrome reports a network failure after playback has advanced, the player can reconnect to the same source once per interruption, up to twice in five minutes. If playback cannot recover, choose **Back to title**, then **Resume** when delivery is available again. Automatic source switching during playback remains planned.
 
 The preview saves one timestamp in this browser. It has no accounts or external providers. The sample checks timed descriptions on a known timeline. Testing real speech, edition mismatches, long-term drift and other devices remains open.
 
