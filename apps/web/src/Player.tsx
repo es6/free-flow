@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import type { BufferReport } from './buffering'
-import type { MediaReport } from './startup'
 import { observeStartup } from './observeStartup'
+import type { MediaReport } from './startup'
 import type { PlaybackPlan } from './playbackPlan'
 import { assertNever, type ActivePlayback } from './playbackState'
-import { recoveryDeadlineMs, recoveryProgress, retryStarts } from './recovery'
+import { usePlaybackRecovery, isPlaybackExpectedToAdvance } from './usePlaybackRecovery'
 import { Button } from './ui/Button'
 import { Heading } from './ui/Heading'
 import styles from './App.module.css'
@@ -73,166 +73,37 @@ const PlaybackError = ({ message, actionLabel = 'Try again', onAction }: Playbac
 interface VideoProps extends SharedPlayerProps {
   attempt: number
   startSeconds: number
+  phase: 'starting' | 'selected'
   plan: PlaybackPlan
 }
 
-type Recovery = {
-  phase: 'loading' | 'resuming'
-  deadline: number
-  seconds: number
-  rate: number
-  timer: number
-}
-
-const isPlaybackExpectedToAdvance = (video: HTMLVideoElement) =>
-  !video.paused && !video.seeking && !video.ended && !video.error
-
-const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: VideoProps) => {
+const Video = (props: VideoProps) => {
+  const { attempt, startSeconds, phase, plan, captions, report } = props
   const [captionError, setCaptionError] = useState(false)
-  const [reconnecting, setReconnecting] = useState(false)
-  const element = useRef<HTMLVideoElement>(null)
-  const recovery = useRef<Recovery | null>(null)
-  const history = useRef<number[]>([])
+  const playback = usePlaybackRecovery(props)
   const stopObserving = useRef<(() => void) | null>(null)
 
   useLayoutEffect(() => {
-    const video = element.current!
-    return () => {
-      stopObserving.current?.()
-      clearTimeout(recovery.current?.timer)
-      recovery.current = null
-      // StrictMode replays cleanup while the element is still attached.
-      queueMicrotask(() => {
-        if (!video.isConnected) {
-          video.pause()
-          video.querySelectorAll('source').forEach((source) => source.remove())
-          video.removeAttribute('src')
-          video.load()
-        }
-      })
-    }
+    return () => stopObserving.current?.()
   }, [])
 
-  const finishRecovery = () => {
-    clearTimeout(recovery.current?.timer)
-    recovery.current = null
-    setReconnecting(false)
-  }
-  const interrupt = (atMs: number) => {
-    finishRecovery()
-    report({ type: 'video-error', attempt, atMs })
-  }
-  const fail = (video: HTMLVideoElement, atMs: number) => {
-    if (video !== element.current || (!video.error && history.current.length > 0)) {
-      return
-    }
-    stopObserving.current?.()
-    const now = performance.now()
-    const played = video.played
-    const starts = retryStarts(history.current, now, {
-      network: video.error?.code === MediaError.MEDIA_ERR_NETWORK,
-      advanced: played.length > 0 && played.end(0) > played.start(0),
-      paused: video.paused,
-      ended: video.ended,
-      reconnecting: !!recovery.current,
-    })
-    if (!recovery.current && (video.seeking || played.length)) {
-      onProgress(video.ended ? 0 : video.currentTime)
-    }
-    if (!starts || !stopObserving.current) {
-      interrupt(atMs)
-      return
-    }
-    history.current = starts
-    report({ type: 'unavailable', attempt })
-    report({ type: 'buffer', attempt, event: 'interrupt', atMs })
-    const retry: Recovery = {
-      phase: 'loading',
-      seconds: video.currentTime,
-      rate: video.playbackRate,
-      deadline: now + recoveryDeadlineMs,
-      timer: window.setTimeout(() => {
-        if (recovery.current === retry) {
-          interrupt(performance.now())
-        }
-      }, recoveryDeadlineMs),
-    }
-    recovery.current = retry
-    setReconnecting(true)
-    video.autoplay = false
-    video.src = video.currentSrc
-  }
-
   const selectSource = (video: HTMLVideoElement, backup: string) => {
-    const retry = recovery.current
-    if (retry?.phase === 'loading') {
-      retry.phase = 'resuming'
-      video.playbackRate = retry.rate
-      video.currentTime = retry.seconds
-      void video.play().catch((error) => {
-        if (recovery.current !== retry) {
-          return
-        }
-        if (error.name === 'AbortError' && video.paused && !video.error) {
-          finishRecovery()
-          return
-        }
-        interrupt(performance.now())
-      })
-      return
-    }
-    if (stopObserving.current) {
+    if (phase === 'selected') {
+      playback.handleMetadata(video)
       return
     }
     video.currentTime = startSeconds
     const source = video.currentSrc.endsWith(backup) ? 'backup' : 'primary'
     report({ type: 'source-selected', attempt, source })
+    stopObserving.current?.()
     stopObserving.current = observeStartup(video, attempt, report)
   }
 
   const reportBuffering = (event: BufferReport['event'], atMs: number) => {
-    if (recovery.current) {
+    if (playback.isRecovering()) {
       return
     }
     report({ type: 'buffer', attempt, event, atMs })
-  }
-
-  const recordProgress = (video: HTMLVideoElement) => {
-    if (video.error || video.readyState < HTMLMediaElement.HAVE_METADATA || video.seeking) {
-      return
-    }
-    const retry = recovery.current
-    if (video.ended) {
-      finishRecovery()
-      onProgress(0)
-      return
-    }
-    if (retry?.phase === 'loading') {
-      return
-    }
-    if (retry) {
-      const now = performance.now()
-      const progress = recoveryProgress(
-        now,
-        retry,
-        isPlaybackExpectedToAdvance(video) && video.currentTime > retry.seconds,
-        video.played,
-      )
-      switch (progress) {
-        case 'expired':
-          interrupt(now)
-          return
-        case 'pending':
-          return
-        case 'advanced':
-          finishRecovery()
-          report({ type: 'buffer', attempt, event: 'playing', atMs: now })
-          break
-        default:
-          return assertNever(progress)
-      }
-    }
-    onProgress(video.currentTime)
   }
 
   return (
@@ -240,7 +111,7 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
       <video
         aria-label="Umbra"
         controls
-        ref={element}
+        ref={playback.element}
         autoPlay
         playsInline
         muted
@@ -248,37 +119,33 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
           if (target instanceof HTMLTrackElement) {
             setCaptionError(true)
           }
-          if (target === video) {
-            fail(video, timeStamp)
+          if (target !== video) {
+            return
           }
+          stopObserving.current?.()
+          playback.handleVideoError(video, timeStamp)
         }}
         onLoadedMetadata={(event) => selectSource(event.currentTarget, plan.backup)}
-        onTimeUpdate={(event) => recordProgress(event.currentTarget)}
+        onTimeUpdate={(event) => playback.recordProgress(event.currentTarget)}
         onWaiting={({ currentTarget: video, timeStamp }) => {
           if (isPlaybackExpectedToAdvance(video)) {
             reportBuffering('waiting', timeStamp)
           }
         }}
         onPlaying={({ timeStamp }) => reportBuffering('playing', timeStamp)}
-        onPause={({ currentTarget: video, timeStamp }) => {
-          if (video.paused && !video.error && recovery.current?.phase === 'resuming') {
-            finishRecovery()
-          }
+        onPause={({ currentTarget, timeStamp }) => {
+          playback.handlePause(currentTarget)
           reportBuffering('interrupt', timeStamp)
         }}
-        onSeeking={({ currentTarget: video, timeStamp }) => {
-          const retry = recovery.current
-          if (retry?.phase === 'resuming' && video.seeking) {
-            retry.seconds = video.currentTime
-            onProgress(retry.seconds)
-          }
+        onSeeking={({ currentTarget, timeStamp }) => {
+          playback.handleSeeking(currentTarget)
           reportBuffering('interrupt', timeStamp)
         }}
+        onSeeked={({ currentTarget }) => playback.handleSeeked(currentTarget)}
         onEnded={({ currentTarget: video, timeStamp }) => {
           if (video.ended) {
-            finishRecovery()
             reportBuffering('interrupt', timeStamp)
-            onProgress(0)
+            playback.recordProgress(video)
           }
         }}
       >
@@ -297,7 +164,7 @@ const Video = ({ attempt, startSeconds, plan, captions, report, onProgress }: Vi
         />
       </video>
       <div className={styles.messages}>
-        {reconnecting && <span role="status">Reconnecting…</span>}
+        {playback.reconnecting && <span role="status">Reconnecting…</span>}
         {captionError && <span role="alert">English captions could not load.</span>}
       </div>
     </section>

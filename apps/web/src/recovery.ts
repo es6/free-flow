@@ -9,33 +9,35 @@ interface Failure {
   reconnecting: boolean
 }
 
-export const retryStarts = (history: readonly number[], now: number, failure: Failure) => {
+export const retryStarts = (retryTimestamps: readonly number[], now: number, failure: Failure) => {
   const { network, advanced, paused, ended, reconnecting } = failure
   if (!network || !advanced || paused || ended || reconnecting) {
     return null
   }
-  const recent = history.filter((start) => now - start < retryWindowMs)
+  const recent = retryTimestamps.filter((start) => now - start < retryWindowMs)
   return recent.length < retryLimit ? [...recent, now] : null
 }
 
 export const recoveryDeadlineMs = 5000
 
+const seekToleranceMs = 50
+
 export const recoveryProgress = (
   now: number,
-  retry: { deadline: number; seconds: number },
+  retry: { deadline: number; seconds: number; anchor: number | null },
   playing: boolean,
-  played: TimeRanges,
+  currentTime: number,
 ) => {
   if (now >= retry.deadline) {
     return 'expired'
   }
-  for (let index = 0; playing && index < played.length; index++) {
-    if (
-      Math.abs(played.start(index) - retry.seconds) <= 0.1 &&
-      played.end(index) > Math.max(played.start(index), retry.seconds)
-    ) {
-      return 'advanced'
-    }
+  const { seconds, anchor } = retry
+  if (
+    !playing ||
+    anchor === null ||
+    Math.round(Math.abs(anchor - seconds) * 1000) > seekToleranceMs
+  ) {
+    return 'pending'
   }
-  return 'pending'
+  return currentTime > Math.max(anchor, seconds) ? 'advanced' : 'pending'
 }

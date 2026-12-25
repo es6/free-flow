@@ -9,14 +9,20 @@ const networkFailure = {
   reconnecting: false,
 }
 
-test('only playback from the intended position before the deadline finishes recovery', () => {
-  const retry = { seconds: 13, deadline: 5100 }
-  const range = (start: number, end: number) => ({ length: 1, start: () => start, end: () => end })
-  expect(recoveryProgress(200, retry, true, range(0, 13))).toBe('pending')
-  expect(recoveryProgress(300, retry, true, range(13, 13))).toBe('pending')
-  expect(recoveryProgress(400, retry, false, range(13, 14))).toBe('pending')
-  expect(recoveryProgress(5099, retry, true, range(13, 14))).toBe('advanced')
-  expect(recoveryProgress(5100, retry, true, range(13, 14))).toBe('expired')
+test('a seek inside a merged played range needs fresh clock advancement', () => {
+  const retry = { seconds: 5.2, deadline: 5100, anchor: 5.2 }
+  expect(recoveryProgress(200, { ...retry, anchor: null }, true, 5.535)).toBe('pending')
+  expect(recoveryProgress(300, retry, true, 5.2)).toBe('pending')
+  expect(recoveryProgress(400, retry, false, 5.535)).toBe('pending')
+  expect(recoveryProgress(5099, retry, true, 5.535)).toBe('advanced')
+  expect(recoveryProgress(5100, retry, true, 5.535)).toBe('expired')
+})
+
+test('a wrong seek position or the seek jump alone cannot confirm recovery', () => {
+  const retry = { seconds: 13, deadline: 5100, anchor: 13.01 }
+  expect(recoveryProgress(200, retry, true, 13.01)).toBe('pending')
+  expect(recoveryProgress(250, { ...retry, anchor: 13.05 }, true, 13.2)).toBe('advanced')
+  expect(recoveryProgress(300, { ...retry, anchor: 15 }, true, 15.5)).toBe('pending')
 })
 
 for (const [reason, change] of [
