@@ -9,7 +9,7 @@ async fn get_plan(title: &str) -> (StatusCode, Value) {
     let request = Request::get(format!("/api/playback/{title}"))
         .body(Body::empty())
         .unwrap();
-    let response = free_flow_server::app().oneshot(request).await.unwrap();
+    let response = spool_server::app().oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())

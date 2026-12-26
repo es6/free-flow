@@ -1,4 +1,4 @@
-# Free Flow · Proposed engineering and review guide
+# Spool · Proposed engineering and review guide
 
 Use this with the [architecture proposal](ARCHITECTURE.md). The monorepo uses React and TypeScript for the web app and Rust for the API. Add a folder when it earns its first file. The [local preview](README.md), Axum playback endpoint, HTTP tests and Playwright tests are available. The expanded folder structure below is planned.
 
