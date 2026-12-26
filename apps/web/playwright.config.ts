@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { apiOrigin } from './preview/api.ts'
 
 const baseURL = 'http://127.0.0.1:5173'
 const reuseExistingServer = !process.env.CI
@@ -9,7 +10,7 @@ export default defineConfig({
   use: { baseURL, channel: 'chrome' },
   webServer: [{
     command: 'cargo run --locked --manifest-path ../server/Cargo.toml',
-    url: 'http://127.0.0.1:' + (process.env.FREE_FLOW_API_PORT ?? '3817') + '/health',
+    url: apiOrigin + '/health',
     reuseExistingServer,
     timeout: 180_000,
   }, {

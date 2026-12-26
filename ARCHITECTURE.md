@@ -1,6 +1,6 @@
-# Free Flow · Architecture proposal for 1.0
+# Spool · Architecture proposal for 1.0
 
-**Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Free Flow application with selective Jellyfin reuse. One backend process on the host supervises FFmpeg child processes. Keep temporary video in a bounded working directory with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
+**Agreed for 1.0.** One monorepo, React and TypeScript for the web app, PostgreSQL for durable data, and an independent Spool application with selective Jellyfin reuse. One backend process on the host supervises FFmpeg child processes. Keep temporary video in a bounded working directory with automatic expiry. Plan for up to 50 invited accounts. Concurrent playback capacity requires separate measurement.
 
 **Backend decision.** The [local web preview](README.md) requests a playback plan from an Axum and Tokio service in `apps/server`. Vite serves generated media. Progress stays in browser storage until we implement authenticated profiles and PostgreSQL with SQLx. See [playback checks](experiments/playback-check.mjs), [the progress model](experiments/progress-model.mjs) and [test methodology](RESEARCH.md).
 
@@ -96,14 +96,14 @@ The server assigns the active session on takeover, with a fresh sequence baselin
 Browser    React UI, player, accessibility, per-device capabilities
    │       same-origin API with authenticated sessions
    ▼
-Free Flow API
+Spool API
    ├── Accounts, catalog, watchlists, progress ── PostgreSQL
    ├── Playback coordinator ── source adapters ── permitted media
    ├── Caption matching ── timing checks ── verified cue files
    └── Bounded media jobs ── FFmpeg / NVENC ── temporary segments
 ~~~
 
-Free Flow owns identity, title mapping, timing evidence, progress and the choice of playback route. A source adapter can supply candidates without controlling the UI. Start with controlled fixtures, then one permitted real integration. No arbitrary URL entry, embedded third-party sites, advertising scripts, popups or provider credentials in the client.
+Spool owns identity, title mapping, timing evidence, progress and the choice of playback route. A source adapter can supply candidates without controlling the UI. Start with controlled fixtures, then one permitted real integration. No arbitrary URL entry, embedded third-party sites, advertising scripts, popups or provider credentials in the client.
 
 **Optional Jellyfin integration.** Test native TV support and delivery features before introducing a second backend. A separate service adds another login, playback history and subtitle behavior to reconcile. Keep one authoritative progress store.
 

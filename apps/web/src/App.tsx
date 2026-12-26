@@ -22,7 +22,10 @@ export const App = () => {
     <main className={styles.page}>
       <header className={styles.header}>
         {playback.phase === 'idle' ? (
-          <Brand />
+          <picture>
+            <source media="(max-width: 680px)" srcSet="/brand/hub.svg" />
+            <img className={styles.brand} src="/brand/leader.svg" alt="Spool" />
+          </picture>
         ) : (
           <Button variant="text" className={styles.back} onClick={returnToTitle}>
             <ArrowLeft size={21} /> Umbra
@@ -50,26 +53,5 @@ export const App = () => {
         />
       )}
     </main>
-  )
-}
-
-const Brand = () => {
-  return (
-    <div className={styles.brand}>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 42 36"
-        width="43"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeLinecap="round"
-      >
-        {[0, 8, 16].map((y) => (
-          <path key={y} transform={'translate(0 ' + y + ')'} d="M3 16 C17 16 19 4 33 4 L39 4" />
-        ))}
-      </svg>
-      Free Flow
-    </div>
   )
 }

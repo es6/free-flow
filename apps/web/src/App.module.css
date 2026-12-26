@@ -12,7 +12,6 @@
     url('/fixture/poster.jpg') 68% 50% / cover;
 }
 .header,
-.brand,
 .meta,
 .actions {
   display: flex;
@@ -24,12 +23,16 @@
   z-index: 1;
 }
 .brand {
-  gap: 12px;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -1px;
+  display: block;
+  width: clamp(146px, 11.75vw, 200px);
+  aspect-ratio: 219 / 80;
 }
-.brand svg,
+@media (max-width: 680px) {
+  .brand {
+    width: 96px;
+    aspect-ratio: 157 / 58;
+  }
+}
 .kicker {
   color: var(--color-accent);
 }

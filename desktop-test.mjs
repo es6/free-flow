@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 const ff = process.argv[2] || 'C:\\Program Files\\ShareX\\ffmpeg.exe'
 await access(ff)
-const dir = await mkdtemp(join(tmpdir(), 'free-flow-lab-'))
+const dir = await mkdtemp(join(tmpdir(), 'spool-lab-'))
 const movie = 'test.mkv', sub = 'test.en.srt'
 const track = '1\n00:00:00,100 --> 00:00:06,000\nFirst English cue\n\n2\n00:00:06,200 --> 00:00:11,900\nSecond English cue\n'
 

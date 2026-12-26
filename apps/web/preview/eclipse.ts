@@ -61,7 +61,7 @@ function* frames() {
 
 // Encode once at preview startup. Keep only the encoded bytes in memory.
 export const makePreview = async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'free-flow-eclipse-'))
+  const dir = await mkdtemp(join(tmpdir(), 'spool-eclipse-'))
   const movie = join(dir, 'sample.mp4')
   const poster = join(dir, 'cover.jpg')
   try {

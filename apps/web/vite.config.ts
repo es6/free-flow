@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type ViteDevServer, type PreviewServer } from 'vite'
+import { apiOrigin } from './preview/api.ts'
 import { makePreview } from './preview/eclipse.ts'
 
 const serveFixture = async (server: ViteDevServer | PreviewServer) => {
@@ -32,7 +33,7 @@ export default defineConfig({
   build: { rolldownOptions: { external: ['/fixture/poster.jpg'] } },
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:' + (process.env.FREE_FLOW_API_PORT ?? '3817') },
+    proxy: { '/api': apiOrigin },
   },
   preview: { host: '127.0.0.1' },
   plugins: [react(), {

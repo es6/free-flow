@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 
 const ffmpeg = process.argv[2] ?? 'C:\\Program Files\\ShareX\\ffmpeg.exe'
 const exec = promisify(execFile)
-const dir = await mkdtemp(join(tmpdir(), 'free-flow-check-'))
+const dir = await mkdtemp(join(tmpdir(), 'spool-check-'))
 const fixture = join(dir, 'sample.mp4')
 const run = args => exec(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', ...args],
   { cwd: dir, windowsHide: true, timeout: 15000 })

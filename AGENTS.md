@@ -1,4 +1,4 @@
-# Free Flow
+# Spool
 
 Read [the run instructions](README.md) and the relevant sections of [the architecture](ARCHITECTURE.md) and [review guide](CONTRIBUTING.md). Distinguish working features from planned ones.
 
